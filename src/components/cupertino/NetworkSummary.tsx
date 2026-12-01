@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useState, type CSSProperties, type ReactNode } from "react";
+import { lazy, memo, Suspense, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, MapPin, RefreshCw } from "lucide-react";
 import type { useNodeCardModel } from "@/hooks/useNodeCardModel";
@@ -10,7 +10,7 @@ import { buildHomepagePingCompareUrl, buildHomepagePingSourceRows, type Homepage
 import { formatDisplayDateTime } from "@/utils/timeDisplay";
 import type { PingOverviewSample } from "@/types/komari";
 import { routeHeadline } from "@/utils/carrierRoutePresentation";
-import type { RouteEvidence } from "@/services/homeRoutes";
+import type { HomeRoutes, RouteEvidence } from "@/services/homeRoutes";
 import type { HomeSpeedNode, SpeedValue } from "@/services/homeSpeeds";
 import { FAMILIES, identifyPingSource, pingSourceFamily, observationFamilies, type Carrier, type Family } from "./networkCardModel";
 
@@ -24,6 +24,12 @@ const CRYSTAL_HISTORY_SEGMENTS = 9;
 const sampleLoss = (sample?: PingOverviewSample) => sample?.sampleCount
   ? ((sample.lossCount || 0) / sample.sampleCount) * 100
   : sample?.value === -1 ? 100 : 0;
+
+function configuredObservationFamilies(data: Pick<HomeRoutes, "configuredFamilies" | "quickCheck" | "quickFamilies"> | undefined, uuid: string) {
+  if (data?.configuredFamilies) return data.configuredFamilies[uuid] ?? [];
+  if (data?.quickCheck) return data.quickFamilies[uuid] ?? [];
+  return undefined;
+}
 
 function crystalHistoryTone(sample: PingOverviewSample | undefined, loss: boolean) {
   if (!sample || !Number.isFinite(sample.value)) return "empty";
@@ -206,10 +212,7 @@ export const NetworkSummary = memo(function NetworkSummary({
     routes.data?.display === false
       ? []
       : observationFamilies(
-          routes.data?.configuredFamilies?.[uuid] ??
-            (routes.data?.quickCheck
-              ? routes.data.quickFamilies[uuid] || []
-              : undefined),
+          configuredObservationFamilies(routes.data, uuid),
           FAMILIES.filter((f) =>
             routeNode?.[f].some((row) => row.forward || row.return),
           ),
@@ -218,10 +221,7 @@ export const NetworkSummary = memo(function NetworkSummary({
     speeds.data?.display === false
       ? []
       : observationFamilies(
-          speeds.data?.configuredFamilies?.[uuid] ??
-            (speeds.data?.quickCheck
-              ? speeds.data.quickFamilies[uuid] || []
-              : undefined),
+          configuredObservationFamilies(speeds.data, uuid),
           FAMILIES.filter((f) => speedNode?.[f] != null),
         );
   const routesVisible = routeFamilies.length > 0;
@@ -272,11 +272,9 @@ export const NetworkSummary = memo(function NetworkSummary({
       </select>
     </label>
   );
-  const routePair = (carrier: Carrier | undefined, family: Family, taskName?: string) => {
-    const row = carrier && routeFamilies.includes(family)
-      ? routeNode?.[family].find((row) => row.carrier === carrier)
-      : undefined;
-    const title = carrier ? `${carrier} IPv${family}` : taskName;
+  const routePair = (carrier: Carrier, family: Family) => {
+    const row = routeNode?.[family].find((row) => row.carrier === carrier);
+    const title = `${carrier} IPv${family}`;
     return (
       <div className="crystal-route-pair">
         <RouteValue
@@ -298,8 +296,8 @@ export const NetworkSummary = memo(function NetworkSummary({
       </div>
     );
   };
-  const speedPair = (carrier: Carrier | undefined, family: Family) => {
-    const snapshot = carrier && speedFamilies.includes(family) ? speedNode?.[family] : undefined,
+  const speedPair = (carrier: Carrier, family: Family) => {
+    const snapshot = speedNode?.[family],
       row = snapshot?.cities
         .find((c) => c.city === selectedCity)
         ?.rows.find((r) => r.carrier === carrier);
@@ -328,27 +326,25 @@ export const NetworkSummary = memo(function NetworkSummary({
     const identity = identifyPingSource(source);
     const carrier = identity?.carrier;
     const family = identity?.family ?? pingSourceFamily(source);
-    if (!settings.showPingChart && (!carrier || (!routeFamilies.includes(family) && !speedFamilies.includes(family)))) return [];
-    return [{ carrier, family, source }];
+    const routeCarrier = routeFamilies.includes(family) ? carrier : undefined;
+    const speedCarrier = speedFamilies.includes(family) ? carrier : undefined;
+    if (!settings.showPingChart && !routeCarrier && !speedCarrier) return [];
+    return [{ carrier, family, source, routeCarrier, speedCarrier }];
   });
-  const crystalColumns = [
-    "minmax(0, 20fr)",
-    routes.data?.display !== false && "minmax(0, 21fr)",
-    settings.showPingChart && "minmax(0, 38fr)",
-    speeds.data?.display !== false && "minmax(0, 19fr)",
-  ].filter(Boolean).join(" ");
   return (
-    <section
-      className="crystal-network"
-      aria-label="三网网络表现"
-      style={{ "--crystal-network-columns": crystalColumns } as CSSProperties}
-    >
-      {crystalRows.map(({ carrier, family, source }) => {
+    <section className="crystal-network" aria-label="三网网络表现">
+      {crystalRows.map(({ carrier, family, source, routeCarrier, speedCarrier }) => {
         const name = source.name || `任务 #${source.taskId}`;
+        const columns = [
+          "minmax(0, 20%)",
+          routeCarrier && "minmax(0, 21fr)",
+          settings.showPingChart && "minmax(0, 38fr)",
+          speedCarrier && "minmax(0, 19fr)",
+        ].filter(Boolean).join(" ");
         return (
-          <div className="crystal-network-row" key={source.taskId} data-family={family} data-carrier={carrier}>
+          <div className="crystal-network-row" key={source.taskId} data-family={family} data-carrier={carrier} style={{ gridTemplateColumns: columns }}>
             <strong className="crystal-network-name" title={name}>{name}</strong>
-            {routes.data?.display !== false && routePair(carrier, family, name)}
+            {routeCarrier && routePair(routeCarrier, family)}
             {settings.showPingChart && (
               <Link className="crystal-quality" to={buildHomepagePingCompareUrl(uuid, [source.taskId])}
                 aria-label={`${name} 质量历史 · 延迟 ${source.latencyLabel} · 丢包 ${source.lossLabel}`}>
@@ -356,7 +352,7 @@ export const NetworkSummary = memo(function NetworkSummary({
                 <CrystalQuality source={source} loss />
               </Link>
             )}
-            {speeds.data?.display !== false && speedPair(carrier, family)}
+            {speedCarrier && speedPair(speedCarrier, family)}
           </div>
         );
       })}

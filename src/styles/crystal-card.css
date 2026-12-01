@@ -327,7 +327,6 @@
 
 .crystal-network-row {
   display: grid;
-  grid-template-columns: var(--crystal-network-columns);
   gap: max(3px, .85cqi);
   min-height: var(--crystal-row-height);
 }
@@ -513,7 +512,10 @@ a.crystal-quality:hover { filter: brightness(.93); }
 .crystal-network-controls .crystal-city:has(select:focus-visible) { border-color: var(--accent-500); }
 .crystal-network-controls :is(.crystal-city, .crystal-check > button, .crystal-ip-toggle) svg { width: 1em; height: 1em; flex: none; }
 .crystal-ip-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
-.crystal-network .crystal-network-empty { font-size: clamp(10px, 1.42cqi, 14px); }
+.crystal-network .crystal-network-empty {
+  margin-block-start: var(--crystal-gap);
+  font-size: clamp(10px, 1.42cqi, 14px);
+}
 
 @container (max-width: 560px) {
   .crystal-stats svg { margin-inline-end: .14em; }

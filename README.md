@@ -15,7 +15,7 @@ npm ci
 npm run package
 ```
 
-在 CF-Server-Monitor 后台的第三方主题设置中粘贴 **[v1.1.0 主题目录](https://github.com/imperatorwuming/cf-monitor-theme-blackwhite/tree/v1.1.0/dist)**。Worker 通过这个目录读取页面和静态资源。离线部署和自定义分发可在 [GitHub Release](https://github.com/imperatorwuming/cf-monitor-theme-blackwhite/releases/tag/v1.1.0) 下载主题 ZIP 和校验文件。
+在 CF-Server-Monitor 后台的第三方主题设置中粘贴 **[v1.1.1 主题目录](https://github.com/imperatorwuming/cf-monitor-theme-blackwhite/tree/v1.1.1/dist)**。Worker 通过这个目录读取页面和静态资源。离线部署和自定义分发可在 [GitHub Release](https://github.com/imperatorwuming/cf-monitor-theme-blackwhite/releases/tag/v1.1.1) 下载主题 ZIP 和校验文件。
 
 本地构建需要 Node.js 22.13 或以上版本和 `zip`。构建结果写入 `dist/`，发布 ZIP 写入 `release/`。自行托管主题时，将 `index.html` 和 `assets/` 放入公开 GitHub 目录，在后台填写对应的 `tree/<版本>/dist` 地址。
 

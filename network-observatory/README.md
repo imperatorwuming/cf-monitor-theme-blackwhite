@@ -12,7 +12,7 @@
 2. 在电脑上安装 Git 和 Node.js 22.13 或更新版本。登录承载 CF-Server-Monitor 的 Cloudflare 免费账号，然后部署。请把命令里的示例地址替换为实际的 CF-Server-Monitor 地址，保留 `https://`，省略结尾的 `/`。
 
    ```bash
-   git clone --depth 1 --branch v1.1.0 https://github.com/imperatorwuming/cf-monitor-theme-blackwhite.git
+   git clone --depth 1 --branch v1.1.1 https://github.com/imperatorwuming/cf-monitor-theme-blackwhite.git
    cd cf-monitor-theme-blackwhite
    npm ci
    npx wrangler login
@@ -35,7 +35,7 @@
 
 ### 连接主题和探测器
 
-1. 在 CF 后台安装 [Blackwhite v1.1.0](https://github.com/imperatorwuming/cf-monitor-theme-blackwhite/tree/v1.1.0/dist)。在 **外观设置 → 自定义 Head** 添加以下内容，把地址换成实际 Worker 地址。将相同的 origin 加到 **CSP API 域名白名单**。
+1. 在 CF 后台安装 [Blackwhite v1.1.1](https://github.com/imperatorwuming/cf-monitor-theme-blackwhite/tree/v1.1.1/dist)。在 **外观设置 → 自定义 Head** 添加以下内容，把地址换成实际 Worker 地址。将相同的 origin 加到 **CSP API 域名白名单**。
 
    ```html
    <meta name="blackwhiteObservatory" content="https://blackwhite-observatory.YOUR-SUBDOMAIN.workers.dev">
@@ -62,11 +62,11 @@
 
 选一台常开的 Linux VPS，通过 SSH 登录后执行本节的命令。可以使用已接入 CF-Server-Monitor 的 VPS。持久磁盘指 VPS 重启后文件仍保留的存储，服务会把报告、探测器凭证和流量数据库写到这个磁盘上。整个面板运行一份观测服务即可。
 
-在 VPS 上准备 `git`、`curl` 和 Node.js 22.13 或更新版本。以下命令将 `v1.1.0` 的服务源码克隆到当前用户的家目录。
+在 VPS 上准备 `git`、`curl` 和 Node.js 22.13 或更新版本。以下命令将 `v1.1.1` 的服务源码克隆到当前用户的家目录。
 
 ```bash
 cd "$HOME"
-git clone --depth 1 --branch v1.1.0 \
+git clone --depth 1 --branch v1.1.1 \
   https://github.com/imperatorwuming/cf-monitor-theme-blackwhite.git
 cd cf-monitor-theme-blackwhite
 node --version

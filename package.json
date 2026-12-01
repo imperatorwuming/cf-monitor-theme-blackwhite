@@ -1,7 +1,7 @@
 {
   "name": "cf-monitor-theme-blackwhite",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.1.1",
   "type": "module",
   "description": "Blackwhite — CF-Server-Monitor 的监控和资产管理主题",
   "author": "imperatorwuming",
