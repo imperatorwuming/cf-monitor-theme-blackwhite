@@ -1209,7 +1209,7 @@ export function Compare() {
   }, [nodeOptions, nodeSearch]);
   const pingTaskCatalogIds = useMemo(() => {
     const ids = new Set<number>();
-    for (const taskId of Object.keys(themeSettings.homepagePingBindings)) {
+    for (const taskId of Object.keys(themeSettings.homepagePingBindings ?? {})) {
       const normalizedTaskId = normalizeComparisonPingTaskId(taskId);
       if (normalizedTaskId != null) ids.add(normalizedTaskId);
     }
@@ -1261,12 +1261,12 @@ export function Compare() {
     refetchOnWindowFocus: false,
   });
   const pingTaskCatalogQuery = useQuery({
-    queryKey: ["compare", "ping-task-catalog", pingTaskCatalogIds.join(","), visibleNodeUuids.join(",")],
+    queryKey: ["compare", "ping-task-catalog", themeSettings.homepagePingBindings === undefined, pingTaskCatalogIds.join(","), visibleNodeUuids.join(",")],
     queryFn: async ({ signal }) => {
       const overview = await getPingOverviewForNodes(visibleNodeUuids, { signal });
       const requested = new Set(pingTaskCatalogIds);
       const catalogTasks: PingTask[] = overview.tasks
-        .filter((task) => requested.has(task.id))
+        .filter((task) => themeSettings.homepagePingBindings === undefined || requested.has(task.id))
         .map((task) => ({
           id: task.id,
           interval: task.interval,
@@ -1282,7 +1282,7 @@ export function Compare() {
       return Array.from(mergePingTasksById([catalogTasks]).values())
         .sort((left, right) => left.id - right.id);
     },
-    enabled: hasPingMetrics && pingTaskCatalogIds.length > 0,
+    enabled: themeSettings.isReady && hasPingMetrics && (themeSettings.homepagePingBindings === undefined || pingTaskCatalogIds.length > 0),
     staleTime: 300_000,
     refetchOnWindowFocus: false,
   });
@@ -1295,6 +1295,7 @@ export function Compare() {
   const pingTaskOptions = useMemo(() => {
     const ids = new Set<number>();
     for (const taskId of pingTaskCatalogIds) ids.add(taskId);
+    for (const task of pingTaskCatalogQuery.data ?? []) ids.add(task.id);
     for (const task of pingQuery.data?.tasks ?? []) {
       ids.add(task.id);
     }
@@ -1304,11 +1305,9 @@ export function Compare() {
       .sort((left, right) => left - right)
       .map((taskId) => {
         const task = taskById.get(taskId);
-        const boundUuids = getPingTaskBoundNodeUuids(
-          themeSettings.homepagePingBindings,
-          taskId,
-          visibleNodeUuids,
-        );
+        const boundUuids = themeSettings.homepagePingBindings === undefined
+          ? task?.clients ?? []
+          : getPingTaskBoundNodeUuids(themeSettings.homepagePingBindings, taskId, visibleNodeUuids);
         const pieces = [
           task?.target?.trim(),
           task?.interval ? `${task.interval}s` : "",
@@ -1327,6 +1326,7 @@ export function Compare() {
       });
   }, [
     pingTaskCatalogIds,
+    pingTaskCatalogQuery.data,
     pingQuery.data?.tasks,
     selectedPingTaskId,
     taskById,
@@ -1541,7 +1541,7 @@ export function Compare() {
     const nextTaskId = preset === "network" ? selectedPingTaskId ?? pingTaskOptions[0]?.id ?? null : null;
     const boundUuids = nextTaskId == null
       ? []
-      : getPingTaskBoundNodeUuids(themeSettings.homepagePingBindings, nextTaskId, visibleNodeUuids);
+      : pingTaskOptions.find(option => option.id === nextTaskId)?.boundUuids ?? [];
     const nextUuids =
       preset === "network" && selectedUuids.length === 0 && boundUuids.length > 0
         ? boundUuids

@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useVisibleNodeUuids } from "@/hooks/useNode";
-import { usePublicConfig } from "@/hooks/usePublicConfig";
-import { PROBES } from "@/services/cfMetrics";
 import { useThemeSettings } from "@/hooks/useThemeSettings";
-import { getPingOverviewForNodes, resolveNode } from "@/services/api";
+import { getNativePingBindings, getPingOverviewForNodes } from "@/services/api";
 import type {
   PingOverviewBucket,
   PingOverviewItem,
@@ -634,20 +632,11 @@ export function useHomepagePingOverview(instance?: string) {
   const { data: me } = useAuth();
   const allUuids = useVisibleNodeUuids(me?.logged_in === true);
   const visibleUuids = useMemo(() => instance ? [instance] : allUuids, [instance, allUuids]);
-  const { data: config } = usePublicConfig();
   const themeSettings = useThemeSettings();
-  const bindings = useMemo(() => {
-    if (config?.theme_settings.homepagePingBindings !== undefined) return themeSettings.homepagePingBindings;
-    const native: HomepagePingTaskBindings = {};
-    for (const uuid of visibleUuids) {
-      const { source } = resolveNode(uuid);
-      for (let index = 0; index < PROBES.length; index++) {
-        const task = String(source * PROBES.length + index + 1);
-        (native[task] ??= []).push(uuid);
-      }
-    }
-    return native;
-  }, [config?.theme_settings.homepagePingBindings, themeSettings.homepagePingBindings, visibleUuids]);
+  const bindings = useMemo(
+    () => themeSettings.homepagePingBindings ?? getNativePingBindings(visibleUuids),
+    [themeSettings.homepagePingBindings, visibleUuids],
+  );
 
   useEffect(() => {
     if (!themeSettings.isReady) return;

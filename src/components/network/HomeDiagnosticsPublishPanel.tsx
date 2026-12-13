@@ -6,7 +6,7 @@ import { matchesNodeSearch } from "@/utils/nodeSearch";
 
 const descriptions: Record<DiagnosticSection, string> = {
   "traffic-reset": "读取 CF-Server-Monitor 的节点月流量重置日，按 UTC 计算下一次重置。",
-  "ip-capability": "在同一卡片展示各地址族的 IP 质量、风险评分和流媒体及 AI 解锁结果。请先在检测方案中启用对应检测。",
+  "ip-capability": "分别展示 IPv4 和 IPv6 的 IP 类型、注册地、使用地、风险评分和 12 项服务检测结果。请先在检测方案中启用 IP 质量和流媒体及 AI 解锁检测。",
 };
 const displayLabels = { "traffic-reset": "流量重置", "ip-capability": "IP能力" } as const;
 

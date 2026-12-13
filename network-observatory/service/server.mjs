@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { isIP } from "node:net";
 import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -57,6 +58,8 @@ export function createObservatory({
       uuid: row.id,
       name: row.name,
       group: row.server_group,
+      ipv4: typeof row.ip_v4 === "string" && isIP(row.ip_v4) === 4 ? row.ip_v4 : "",
+      ipv6: typeof row.ip_v6 === "string" && isIP(row.ip_v6) === 6 ? row.ip_v6 : "",
       hidden: [true, 1, "1", "true"].includes(row.is_hidden),
       resetDay: Number(row.reset_day),
     }));

@@ -16,7 +16,7 @@ import { members, normalizeSuite, queueManual, quotaStatus, saveSuite, settings,
 export const capabilities = {
   schema: 3, modules: shape.MODULES, maxTargetsPerRound: MAX_TARGETS,
   features: ["serverless-free", "rounds", "original-report-images", "suite-history", "latency-samples", "full-mtr", "bgp-rpki",
-    "speed-intervals", "http-speed", "tcp-quality", "public-speed", "tcpquality-full", "nodequality-full",
+    "speed-intervals", "weekly-route-speed", "http-speed", "tcp-quality", "public-speed", "tcpquality-full", "nodequality-full",
     ...diagnostics.DIAGNOSTICS, "home-diagnostics", "home-diagnostic-display", "home-ip-capability", "home-ip-capability-default"],
   retention: { detailDays: DETAIL_RETENTION / DAY, summaryDays: SUMMARY_RETENTION / DAY },
 };
@@ -158,8 +158,7 @@ export async function homeSummary(db, current, type, admin, now, liveServerIds) 
         current.homeDiagnosticDisplay?.[row.module] !== false && ["4", "6"].includes(row.family)) {
       const diagnostic = diagnosticValues[row.node] ||= {};
       const families = diagnostic[row.module] ||= {};
-      families[row.family] = { ...data, providers: data.providers || {}, services: data.services || {},
-        state: ["ok", "partial"].includes(data.state) ? data.state : "failed" };
+      families[row.family] = diagnostics.diagnosticSnapshot(row.module, data, data.at);
     }
   }
   if (!speeds && current.homeDiagnosticDisplay?.["traffic-reset"] !== false) {

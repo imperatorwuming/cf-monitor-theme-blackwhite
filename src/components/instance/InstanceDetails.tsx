@@ -118,9 +118,9 @@ export function InstanceDetails({
     me?.logged_in === true && adminClientsQuery.isSuccess;
   const selectedPingTaskByClient = useMemo(
     () =>
-      themeSettings.isReady
+      themeSettings.isReady && themeSettings.homepagePingBindings
         ? invertHomepagePingTaskBindings(themeSettings.homepagePingBindings)
-        : new Map<string, number>(),
+        : undefined,
     [themeSettings.homepagePingBindings, themeSettings.isReady],
   );
 
@@ -159,7 +159,7 @@ export function InstanceDetails({
     trafficDown: metrics.monthlyDown ?? metrics.trafficDown,
     netUp: metrics.netUp,
     netDown: metrics.netDown,
-    hasPingBinding: selectedPingTaskByClient.has(uuid),
+    hasPingBinding: selectedPingTaskByClient?.has(uuid) ?? ping.isAssigned,
     includeAgentVersion: shouldIncludeAgentVersionCompleteness({
       loggedIn: me?.logged_in === true,
       adminMetadataReady: hasAdminMetadata,

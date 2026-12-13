@@ -22,6 +22,20 @@ describe('studio settings boundary', () => {
   it('removes the obsolete single-task binding when saving', () => {
     expect(buildStudioPayload({ homepagePingTask: 1 }, {}).homepagePingTask).toBeUndefined();
   });
+  it('preserves native automatic Ping across unrelated saves and recognizes an explicit empty configuration', () => {
+    const server = { homepagePingBindings: { 1: ['node-a'] } };
+    const automatic = buildStudioPayload(server, { defaultAppearance: 'crystal-dark' });
+    expect(automatic).not.toHaveProperty('homepagePingBindings');
+    const manual = buildStudioPayload(server, { homepagePingBindings: {} });
+    expect(manual.homepagePingBindings).toEqual({});
+    expect(managedSettingsSignature(automatic)).not.toBe(managedSettingsSignature({ ...automatic, homepagePingBindings: {} }));
+    expect(summarizeStudioChanges({}, { homepagePingBindings: {} })).toEqual(['节点探测任务']);
+  });
+  it('keeps a chosen primary task when Ping lines are assigned automatically', () => {
+    const next = buildStudioPayload({}, { homepagePingPrimaryTasks: { 'node-a': 2 } });
+    expect(next.homepagePingPrimaryTasks).toEqual({ 'node-a': 2 });
+    expect(next).not.toHaveProperty('homepagePingBindings');
+  });
 });
 
 describe('studio change summary', () => {

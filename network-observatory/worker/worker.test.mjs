@@ -152,6 +152,51 @@ test("Cloudflare flow verifies admin, leases once, accepts retries after restart
   await call(role() + "/sync", { method: "POST", auth: token, body: heartbeat(instance), expected: 401 });
 });
 
+test("IP and media reports retain both families and source evidence while cards only publish summaries", async t => {
+  const { call, restart, database } = fixture(t);
+  const modules = ["ip-quality", "media-unlock"];
+  const { suite, token, revision } = await setupPlan(call, nodeOne, (revision, uuid) => ({
+    revision, clients: [uuid], modules: modules.map(module => ({ module, family: "auto" })),
+  }));
+  await call("/v3/home-diagnostics", { method: "PUT", body: { section: "ip-capability", nodeUuids: [nodeOne], revision } });
+  const instanceId = "a".repeat(32);
+  const sync = async () => (await call(role() + "/sync", { method: "POST", auth: token,
+    body: heartbeat(instanceId, { features: ["report-v3", ...modules], tools: ["bash", "curl", "jq", "python3", "bc", "dig"] }),
+  })).payload.task;
+  await sync();
+  for (const module of modules) {
+    const { payload: launched } = await call("/v3/suites/" + suite.id + "/run", { method: "POST", body: { module }, expected: 202 });
+    for (let index = 0; index < 2; index++) {
+      const task = await sync();
+      assert.equal(task?.operation, module);
+      const v6 = task.options.family === "6";
+      const data = { kind: module, state: "partial", diagnostic: "private detail", ...(module === "ip-quality"
+        ? { ipMode: v6 ? "lite" : "full", providers: {}, ipLocation: v6 ? { used: "JP" } : { used: "US", registered: "GB" } }
+        : { services: { Claude: { status: "reachable" }, Gemini: { status: "region", region: v6 ? "JP" : "US" }, Youtube: { status: "blocked" } },
+          mediaEvidence: { Gemini: { service: { status: "unknown" } }, Youtube: { regionRestriction: { status: "blocked", region: "CN" } } } }) };
+      await call(role() + "/result", { method: "POST", auth: token, body: { id: task.id, instanceId, data } });
+    }
+    restart();
+    const { payload: round } = await call("/v3/nodes/" + nodeOne + "/rounds/" + launched.rounds[0]);
+    assert.equal(round.measurements.length, 2);
+    for (const slot of round.slots) {
+      const data = round.measurements.find(row => row.slotId === slot.id).data;
+      if (module === "ip-quality") assert.deepEqual(slot.metrics.ipLocation, data.ipLocation);
+      else assert.equal(slot.metrics.mediaEvidence.Gemini.service.status, "unknown");
+    }
+  }
+  // Older Worker deployments also stored report fields in these rows.
+  database.exec("UPDATE projections SET data=json_set(data, '$.diagnostic', 'old detail', '$.mediaEvidence', json('{}')) WHERE module='media-unlock'");
+  const { payload } = await call("/v3/public/routes", { auth: "" });
+  const node = payload.diagnostics[nodeOne];
+  assert.deepEqual(node["ip-quality"]["4"].ipLocation, { used: "US", registered: "GB" });
+  assert.deepEqual(node["ip-quality"]["6"].ipLocation, { used: "JP" });
+  assert.equal(node["media-unlock"]["4"].services.Gemini.region, "US");
+  assert.equal(node["media-unlock"]["6"].services.Gemini.region, "JP");
+  assert.equal(node["media-unlock"]["4"].services.Youtube.region, "CN");
+  assert.doesNotMatch(JSON.stringify(node), /mediaEvidence|diagnostic/);
+});
+
 test("cron preserves traffic visibility, deduplicates time buckets and resumes after UTC budget rollover", async t => {
   const f = fixture(t, { BLACKWHITE_DAILY_JOBS: "1" });
   const { call } = f;

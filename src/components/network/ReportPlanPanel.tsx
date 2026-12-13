@@ -20,6 +20,9 @@ import { diagnosticModules } from "@/services/homeDiagnostics";
 import { FullScheduleEditor } from "./FullScheduleEditor";
 import { reportLabels } from "./reportMetrics";
 import { formatNetworkTime } from "./shared";
+import { nativeCatalog } from "@/services/nativeObservatory";
+import { weeklyRouteSpeedFeature } from "@/services/reportDefaults";
+import { QuickNetworkPlans } from "./QuickNetworkPlans";
 import "@/styles/network-reports.css";
 
 const isDiagnostic = (module: ReportModule) => diagnosticModules.some(value => value === module);
@@ -39,6 +42,7 @@ export function ReportPlanPanel({
       refetchInterval: (query) => query.state.data?.quota ? 120000 : 30000,
     }),
     client = useQueryClient();
+  const points = useQuery({ queryKey: ["measurement-points"], queryFn: nativeCatalog, staleTime: 30000, retry: false });
   const [draft, setDraft] = useState<ReportDraft | null>(null),
     [search, setSearch] = useState(""),
     [step, setStep] = useState(1),
@@ -155,6 +159,7 @@ export function ReportPlanPanel({
             /{Math.round(catalog.quota.storageLimitBytes / 1048576)} MiB。账号实际配额以 Cloudflare 后台为准。</p>
         </div>
       )}
+      {!suiteId && <QuickNetworkPlans key={uuid ?? initialNodes[0]} catalog={catalog} points={points.data} uuid={uuid ?? initialNodes[0]} />}
       <section className="report-saved-plans" aria-label="已保存方案">
         <div className="report-saved-plans-heading"><div><strong>已保存方案</strong><small>{catalog.suites.length} 个方案 · 选择卡片编辑详情</small></div>
           <button type="button" onClick={() => { setDraft({ name: "网络报告", clients: initialNodes.length ? initialNodes : uuid ? [uuid] : [], groups: [], inherit: true, enabled: true, trafficAccepted: false, modules: [presetModule("international-basic")], revision: catalog.revision }); setStep(1); setPreview(null); setDailyInputs({}); setVpsSearch(""); }}>新建方案</button>
@@ -556,7 +561,12 @@ export function ReportPlanPanel({
                 }
                 description="各模块独立调度；测速不会随延迟测试的频率触发。"
               />
-              {["tcpquality-full", "nodequality-full"].includes(mod.module) || isDiagnostic(mod.module) ? <FullScheduleEditor key={mod.module} timing={mod.timing} timezones={catalog.timezones} onChange={timing => moduleChange(mod.module, { timing })} /> : <>
+              {["tcpquality-full", "nodequality-full"].includes(mod.module) || isDiagnostic(mod.module) ||
+                (catalog.features.includes(weeklyRouteSpeedFeature) && (mod.module === "routes" || mod.module.endsWith("speed"))) ? (
+                <FullScheduleEditor key={mod.module} timing={mod.timing} timezones={catalog.timezones}
+                  intervals={mod.module === "routes" ? [5, 15, 30, 60, 360, 720, 1440] : mod.module.endsWith("speed") ? [1440] : undefined}
+                  onChange={timing => moduleChange(mod.module, { timing })} />
+              ) : <>
               <label>
                 执行方式
                 <select

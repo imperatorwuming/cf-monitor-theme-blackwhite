@@ -1,6 +1,6 @@
 import { observatoryFetch } from "@/services/cfTransport";
 import { z } from "zod";
-import { dbIpScoreSchema, diagnosticModules, ipProvidersSchema, mediaEvidenceSchema, mediaServicesSchema, riskScoresSchema, type DiagnosticSection } from "./homeDiagnostics";
+import { dbIpScoreSchema, diagnosticModules, ipLocationSchema, ipProvidersSchema, mediaEvidenceSchema, mediaServicesSchema, riskScoresSchema, type DiagnosticSection } from "./homeDiagnostics";
 
 export const reportModules = [
   "routes",
@@ -216,6 +216,7 @@ const measurementDataSchema = z
     providers: ipProvidersSchema.optional().catch(undefined),
     riskScores: riskScoresSchema.optional().catch(undefined),
     ipMode: z.enum(["full", "lite"]).optional(),
+    ipLocation: ipLocationSchema.optional().catch(undefined),
     dbIpScore: dbIpScoreSchema.optional().catch(undefined),
     services: mediaServicesSchema.optional().catch(undefined),
     mediaEvidence: mediaEvidenceSchema.optional().catch(undefined),
@@ -406,6 +407,7 @@ const catalogSchema = capabilitiesSchema.extend({
       name: z.string(),
       group: z.string(),
       ip: z.string(),
+      ipv6: z.string().default(""),
       publicVisible: z.boolean().default(false),
     }),
   ),
@@ -536,7 +538,8 @@ export const cancelReportRound = (uuid: string, id: string) =>
 export const deleteFullReportRound = (uuid: string, id: string) =>
   request(`/nodes/${encodeURIComponent(uuid)}/rounds/${encodeURIComponent(id)}`, "DELETE");
 export const saveReportSuite = (draft: ReportDraft) =>
-  request("/suites", "POST", draft);
+  request("/suites", "POST", draft).then(data =>
+    z.object({ suite: z.object({ id: z.string() }), revision: z.number() }).parse(data));
 export const previewReportSuite = async (draft: ReportDraft) =>
   previewSchema.parse(await request("/preview", "POST", draft));
 export const deleteReportSuite = (id: string) =>

@@ -119,6 +119,7 @@ class HomeDiagnosticsTests(unittest.TestCase):
         ip_digest = hashlib.sha256(IP_ENTRY_FIXTURE).hexdigest()
         region_digest = hashlib.sha256(region_payload).hexdigest()
         report = {
+            "Info": {"used": "US", "registered": "GB", "organization": "private"},
             "Type": {"Usage": {"IP2LOCATION": "Hosting", "IPinfo": "ISP", "AbuseIPDB": "Mobile ISP"}, "Company": {"ipapi": "Line ISP"}},
             "Score": {"ipapi": "3.52%", "IP2LOCATION": 3, "AbuseIPDB": 0, "SCAMALYTICS": 63},
             "IP": "192.0.2.13",
@@ -159,6 +160,8 @@ class HomeDiagnosticsTests(unittest.TestCase):
                 self.assertIn("for timeout in 10 5", script)
                 self.assertIn('local tmpcurlarg="-$1 $CurlARG"', script)
                 self.assertIn("db_dbip $2", script)
+                self.assertIn("maxmind[regcountrycode]", script)
+                self.assertNotIn("ipinfo[regcountrycode]", script)
             else:
                 self.assertNotIn("db_maxmind $2", script)
                 self.assertIn('command curl -q "-$blackwhite_media_family"', script)
@@ -166,11 +169,15 @@ class HomeDiagnosticsTests(unittest.TestCase):
             return 1, "", ""
 
         with patch.object(native, "home_diagnostics_supported", return_value=True), patch.object(native, "execute", side_effect=execute), \
+                patch.object(native, "probe_service", return_value={"status": "failed"}) as probes, \
                 patch.object(native, "MEDIA_SCRIPT", (native.MEDIA_SCRIPT[0], region_digest)), \
                 patch.object(native, "IP_SCRIPT", (native.IP_SCRIPT[0], ip_digest)):
             ip = native.measure({"operation": "ip-quality", "options": {"family": "6"}})
             unlock = native.measure({"operation": "media-unlock", "options": {"family": "6"}})
         self.assertEqual(len(seen), 6)
+        self.assertCountEqual([(call.args[0], call.args[1]) for call in probes.call_args_list],
+                              [(name, "6") for name in native.DIRECT_SERVICES])
+        self.assertEqual(ip["ipLocation"], {"used": "US", "registered": "GB"})
         self.assertEqual(ip["providers"]["IP2Location"], {"usage": "hosting", "score": "3"})
         self.assertEqual(ip["providers"]["ipapi"], {"company": "line-isp", "score": "3.52%"})
         self.assertEqual(ip["providers"]["AbuseIPDB"], {"usage": "mobile-isp", "score": "0"})
@@ -191,6 +198,86 @@ class HomeDiagnosticsTests(unittest.TestCase):
         self.assertIn("两套脚本判定不同", unlock["diagnostic"])
         self.assertIn("缺少地区或方式：DisneyPlus", unlock["diagnostic"])
 
+    def test_ip_country_fields_are_independent_and_lite_does_not_guess_registration(self):
+        info = {"used": "usa", "registered": "HK", "coordinates": "private"}
+        result = native.ip_result({"Head": {"Mode": "lite"}, "Info": info}, "")
+        self.assertEqual(result["ipLocation"], {"used": "US"})
+        self.assertEqual(result["state"], "partial")
+        self.assertNotIn("private", json.dumps(result))
+        self.assertNotIn("ipLocation", native.ip_result({"Info": {"used": "ZZ", "registered": "null"}}, ""))
+        self.assertEqual(native.country_code("NO"), "NO")
+        self.assertIsNone(native.country_code("No"))
+
+    def test_ai_service_evidence(self):
+        signal = native.service_signal
+        for name in native.DIRECT_SERVICES:
+            for http, page, expected in ((0, "", "failed"), (429, "", "failed"), (500, "", "failed"),
+                                         (403, "Forbidden", "unknown"), (200, "<title>Just a moment</title>", "unknown"),
+                                         (200, "", "unknown"), (451, "", "blocked")):
+                with self.subTest(name=name, http=http):
+                    self.assertEqual(signal(name, http, page), {"status": expected})
+        self.assertEqual(signal("Claude", 302, "", "https://www.anthropic.com/app-unavailable-in-region"),
+                         {"status": "blocked"})
+        self.assertEqual(signal("Claude", 302, "", "https://example.org/unavailable"), {"status": "unknown"})
+        self.assertEqual(signal("Claude", 200, "<title>Claude</title>Continue with Google"), {"status": "reachable"})
+        self.assertEqual(signal("MetaAI", 200, 'KadabraRootContainer "ipCountry":"CA"'),
+                         {"status": "unlocked", "region": "CA"})
+        self.assertEqual(signal("MetaAI", 403, "AbraGeoBlockedErrorRoot"), {"status": "blocked"})
+        self.assertEqual(signal("MetaAI", 200, "Meta Facebook WhatsApp"), {"status": "unknown"})
+        self.assertEqual(signal("Gemini", 200, r'BardChatUi \"45631641\":true ,2,1,200,\"USA\"'),
+                         {"status": "unlocked", "region": "US"})
+        self.assertEqual(signal("Gemini", 200, 'BardChatUi [45631641,null,false],2,1,200,"HKG"'),
+                         {"status": "blocked", "region": "HK"})
+        self.assertEqual(signal("Gemini", 200, ',2,1,200,"DEU"'), {"status": "region", "region": "DE"})
+
+    def test_music_requires_service_specific_evidence(self):
+        for fields, expected in (({"country": "US", "is_country_launched": True}, "unlocked"),
+                                 ({"country": "cn", "is_country_launched": True}, "blocked"),
+                                 ({"is_country_launched": False}, "blocked"), ({"status": 120}, "blocked"),
+                                 ({"status": 320}, "blocked"), ({"country": "SG"}, "region"),
+                                 ({"country": "ZZ", "is_country_launched": True}, "unknown")):
+            self.assertEqual(native.service_signal("Spotify", 200, json.dumps(fields))["status"], expected)
+        page = '"PolarisSiteData",[],{"country_code":"JP"}'
+        self.assertEqual(native.service_signal("InstagramAudio", 200, page + '{"should_mute_audio":false}'),
+                         {"status": "region", "region": "JP"})
+        for muted, status in ((True, "blocked"), (False, "unlocked")):
+            payload = json.dumps({"music_consumption_info": {"should_mute_audio": muted}})
+            with patch.object(native, "service_request", side_effect=[
+                    (200, page, "", "8.8.8.8"), (200, page, "", "8.8.8.8"),
+                    (200, page + '"LSD",[],{"token":"test"}', "", "8.8.8.8"), (200, "{}", "", "8.8.8.8"),
+                    (200, payload, "", "8.8.8.8")]) as request:
+                row, _ = native.instagram_audio("4", {}, None)
+                self.assertEqual(request.call_args.args[:2], ("https://www.instagram.com/api/graphql", "4"))
+                self.assertFalse(request.call_args.kwargs["jar"].exists())
+                self.assertEqual(row, {"status": status, "region": "JP"})
+
+    def test_service_network_family_and_mode(self):
+        def execute(args, **kwargs):
+            if args[0] == "dig":
+                self.assertEqual(args[-1], "AAAA")
+                return 0, "status: NXDOMAIN", ""
+            self.assertEqual(args[:3], ["curl", "-q", "-6"])
+            self.assertNotIn("-L", args)
+            Path(args[args.index("-o") + 1]).write_text('{"country":"DE","is_country_launched":true}')
+            return 0, "200\n\n" + peer, ""
+        with tempfile.TemporaryDirectory() as root, patch.object(native, "execute", side_effect=execute):
+            peer = "2001:4860:4860::8888"
+            self.assertEqual(native.probe_service("Spotify", "6", {}, root, None),
+                             {"status": "unlocked", "region": "DE", "mode": "native"})
+            peer = "8.8.8.8"
+            self.assertEqual(native.probe_service("Spotify", "6", {}, root, None), {"status": "failed"})
+        with patch.object(native, "execute", side_effect=OSError()):
+            self.assertIsNone(native.service_mode("Spotify", "4", "8.8.8.8", {}))
+
+    def test_region_hint_never_implies_unlock_or_overrides_service(self):
+        direct = {"Claude": {"status": "unknown"}, "Gemini": {"status": "failed"},
+                  "Spotify": {"status": "blocked", "region": "CN"}}
+        result = native.media_result({}, "Claude: No\nGoogle Gemini Location: USA\nSpotify Region: HK", [], direct)
+        self.assertEqual(result["services"], {"Gemini": {"status": "region", "region": "US"}, "Spotify": direct["Spotify"]})
+        self.assertEqual(result["mediaEvidence"]["Gemini"]["service"]["status"], "failed")
+        self.assertIn("地区不一致", result["diagnostic"])
+        self.assertEqual(result["state"], "partial")
+
     def test_source_vocabulary_and_missing_media_results(self):
         report = {"Media": {
             "Netflix": {"Status": "NF.Only", "Region": "US", "Type": "ViaDNS"},
@@ -207,6 +294,25 @@ class HomeDiagnosticsTests(unittest.TestCase):
         self.assertNotIn("Reddit", result["services"])
         self.assertEqual(result["mediaEvidence"]["Reddit"]["ipQuality"]["status"], "failed")
         self.assertEqual(native.media_result({}, "ChatGPT: No", [])["state"], "failed")
+
+    def test_youtube_china_preserves_region_and_blocked_status(self):
+        colored_cn = "\x1b31mCN\x1b32m"
+        primary = {"Youtube": {"Status": "China", "Region": colored_cn}}
+        blocked_cn = {"status": "blocked", "region": "CN"}
+        rows, evidence = native.media_rows("", primary)
+        self.assertEqual(rows["Youtube"], blocked_cn)
+        self.assertEqual(evidence["Youtube"]["ipQuality"], blocked_cn)
+
+        output = "YouTube Premium: No (Region: CN)\n"
+        for status, region, expected in (
+            ("NoPrem.", "", blocked_cn),
+            ("No", "HK", {"status": "blocked", "region": "HK"}),
+            ("Yes", "HK", {"status": "unlocked", "region": "HK"}),
+        ):
+            rows, _ = native.media_rows(output, {"Youtube": {"Status": status, "Region": region}})
+            self.assertEqual(rows["Youtube"], expected)
+        rows, _ = native.media_rows("", {"Youtube": {"Status": "NoPrem."}})
+        self.assertEqual(rows["Youtube"], {"status": "blocked"})
 
     def test_lite_partial_and_abuseipdb_placeholder(self):
         result = native.ip_result({"Head": {"Mode": "lite"}, "Score": {"DBIP": 0},

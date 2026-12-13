@@ -10,14 +10,14 @@ Blackwhite 是 [CF-Server-Monitor](https://github.com/huilang-me/CF-Server-Monit
 
 以 CF-Server-Monitor **2.8.8 Beta2**（`1e4931f`）为适配基线。
 
+在 CF-Server-Monitor 后台的第三方主题设置中粘贴 **[v1.2.0 主题目录](https://github.com/imperatorwuming/cf-monitor-theme-blackwhite/tree/v1.2.0/dist)**。Worker 通过这个目录读取页面和静态资源。离线部署和自定义分发可在 [GitHub Release](https://github.com/imperatorwuming/cf-monitor-theme-blackwhite/releases/tag/v1.2.0) 下载主题 ZIP 和校验文件。
+
+本地构建需要 Node.js 22.13 或以上版本和 `zip`。构建结果写入 `dist/`，发布 ZIP 写入 `release/`。自行托管主题时，将 `index.html` 和 `assets/` 放入公开 GitHub 目录，在后台填写对应的 `tree/<版本>/dist` 地址。
+
 ```sh
 npm ci
 npm run package
 ```
-
-在 CF-Server-Monitor 后台的第三方主题设置中粘贴 **[v1.1.1 主题目录](https://github.com/imperatorwuming/cf-monitor-theme-blackwhite/tree/v1.1.1/dist)**。Worker 通过这个目录读取页面和静态资源。离线部署和自定义分发可在 [GitHub Release](https://github.com/imperatorwuming/cf-monitor-theme-blackwhite/releases/tag/v1.1.1) 下载主题 ZIP 和校验文件。
-
-本地构建需要 Node.js 22.13 或以上版本和 `zip`。构建结果写入 `dist/`，发布 ZIP 写入 `release/`。自行托管主题时，将 `index.html` 和 `assets/` 放入公开 GitHub 目录，在后台填写对应的 `tree/<版本>/dist` 地址。
 
 主页 `/#/`。实例地址 `/#/server/<节点 ID>`，对比地址 `/#/compare`。先到 CF-Server-Monitor 自带后台 `/admin#/admin` 登录，然后在主题打开 **Blackwhite 工作室**（`/#/?view=theme-manage`）。站点设置保存在 CF 的 `theme_options.blackwhite`，默认使用后台站点标题和明暗偏好。工作室的草稿预览用独立的桌面或手机尺寸窗口，兼容 Worker 的嵌入限制。
 
@@ -36,6 +36,10 @@ npm run package
 配套服务部署后会归档 **真实的上下行累计计数器**，保留最近 45 天。CF 自带历史接口没有开放这些字段，归档从启用时开始。资源图继续使用 CF 自带历史，不受归档启用日期影响。
 
 网络观测可以部署到 **Cloudflare Workers Free + D1**。控制端不需要额外 VPS，实际测量仍由各节点探测器执行。部署说明和原 VPS 模式见 [网络观测部署](network-observatory/README.md)。
+
+安装主题后，卡片自动显示 CF-Server-Monitor 已采集的延迟和丢包。已保存的手动绑定会继续生效。接入 Blackwhite 探测器后，可在实例的 **网络检测** 或工作室的 **检测方案** 一键启用回程、IP 质量和解锁检测，首次检测随即排队。每周测速可单独勾选。使用自动显示时，已有结果的回程和测速也可直接出现在卡片上。
+
+**v1.2.0** 支持[晶透卡片的六列 IP 能力和十二项服务检测](network-observatory/README.md#晶透卡片的-ip-能力)。要获取新增数据，需一并更新网络观测服务和节点探测器。
 
 ## 本地开发与验证
 

@@ -12,7 +12,7 @@
 2. 在电脑上安装 Git 和 Node.js 22.13 或更新版本。登录承载 CF-Server-Monitor 的 Cloudflare 免费账号，然后部署。请把命令里的示例地址替换为实际的 CF-Server-Monitor 地址，保留 `https://`，省略结尾的 `/`。
 
    ```bash
-   git clone --depth 1 --branch v1.1.1 https://github.com/imperatorwuming/cf-monitor-theme-blackwhite.git
+   git clone --depth 1 --branch v1.2.0 https://github.com/imperatorwuming/cf-monitor-theme-blackwhite.git
    cd cf-monitor-theme-blackwhite
    npm ci
    npx wrangler login
@@ -35,15 +35,15 @@
 
 ### 连接主题和探测器
 
-1. 在 CF 后台安装 [Blackwhite v1.1.1](https://github.com/imperatorwuming/cf-monitor-theme-blackwhite/tree/v1.1.1/dist)。在 **外观设置 → 自定义 Head** 添加以下内容，把地址换成实际 Worker 地址。将相同的 origin 加到 **CSP API 域名白名单**。
+1. 在 CF 后台安装 [Blackwhite v1.2.0](https://github.com/imperatorwuming/cf-monitor-theme-blackwhite/tree/v1.2.0/dist)。在 **外观设置 → 自定义 Head** 添加以下内容，把地址换成实际 Worker 地址。将相同的 origin 加到 **CSP API 域名白名单**。
 
    ```html
    <meta name="blackwhiteObservatory" content="https://blackwhite-observatory.YOUR-SUBDOMAIN.workers.dev">
    ```
 
 2. 如果主题和 CFSM API 使用不同 origin，在 `wrangler.toml` 的 `BLACKWHITE_ALLOWED_ORIGINS` 填入主题实际访问地址，再部署一次。多个地址用逗号分隔。其余情况默认允许 `CFSM_ORIGIN`。
-3. 登录 CF 后台并刷新主题，进入 **Blackwhite 工作室 → 网络观测 → 探测器** 发放凭证。按工作室生成的命令为要检测的节点安装 **v1.1.0 或更新的探测器**。旧 VPS 后端和新 Worker 各自保存凭证，切换服务时请在新 Worker 发放凭证。已有计划和历史可继续通过旧服务访问，Worker 启动时使用自己的 D1 数据。
-4. 建立方案并手动运行一轮，确认实例详情页出现结果。空闲探测器默认每 5 分钟同步一次，手动检测可能要等到下一次同步。超过一台节点的计划会分批创建轮次。网页关掉后，Cron 和探测器继续运行。
+3. 登录 CF 后台并刷新主题，进入 **Blackwhite 工作室 → 网络观测 → 探测器** 发放凭证。按工作室生成的命令为要检测的节点安装 **v1.2.0 或更新的探测器**。旧 VPS 后端和新 Worker 各自保存凭证，切换服务时请在新 Worker 发放凭证。已有计划和历史可继续通过旧服务访问，Worker 启动时使用自己的 D1 数据。
+4. 探测器首次连接后，打开 **实例 → 网络检测** 或 **工作室 → 网络观测 → 检测方案**，点击 **启用默认检测**。空闲探测器默认每 5 分钟同步一次，首轮检测可能要等到下一次同步。网页关掉后，Cron 和探测器继续运行。
 
 ### 免费模式的配额和保留期
 
@@ -62,11 +62,11 @@
 
 选一台常开的 Linux VPS，通过 SSH 登录后执行本节的命令。可以使用已接入 CF-Server-Monitor 的 VPS。持久磁盘指 VPS 重启后文件仍保留的存储，服务会把报告、探测器凭证和流量数据库写到这个磁盘上。整个面板运行一份观测服务即可。
 
-在 VPS 上准备 `git`、`curl` 和 Node.js 22.13 或更新版本。以下命令将 `v1.1.1` 的服务源码克隆到当前用户的家目录。
+在 VPS 上准备 `git`、`curl` 和 Node.js 22.13 或更新版本。以下命令将 `v1.2.0` 的服务源码克隆到当前用户的家目录。
 
 ```bash
 cd "$HOME"
-git clone --depth 1 --branch v1.1.1 \
+git clone --depth 1 --branch v1.2.0 \
   https://github.com/imperatorwuming/cf-monitor-theme-blackwhite.git
 cd cf-monitor-theme-blackwhite
 node --version
@@ -79,17 +79,17 @@ npm ci
 npm run package
 ```
 
-**使用已打包的文件**可以省去以上两条命令，适合内存较小的 VPS。仍需保留刚才克隆的仓库，因为运行服务需要其中的源码。在仓库根目录执行以下命令，把 [v1.1.0 Release](https://github.com/imperatorwuming/cf-monitor-theme-blackwhite/releases/tag/v1.1.0) 的探测器安装文件和校验文件下载到服务读取的目录。
+**使用已打包的文件**可以省去以上两条命令，适合内存较小的 VPS。仍需保留刚才克隆的仓库，因为运行服务需要其中的源码。在仓库根目录执行以下命令，把 [v1.2.0 Release](https://github.com/imperatorwuming/cf-monitor-theme-blackwhite/releases/tag/v1.2.0) 的探测器安装文件和校验文件下载到服务读取的目录。
 
 ```bash
 (
   set -e
   mkdir -p release/runner
   cd release/runner
-  base=https://github.com/imperatorwuming/cf-monitor-theme-blackwhite/releases/download/v1.1.0
+  base=https://github.com/imperatorwuming/cf-monitor-theme-blackwhite/releases/download/v1.2.0
   for file in Blackwhite-Network-Observatory-install.sh \
               Blackwhite-Network-Observatory-latest.zip \
-              Blackwhite-Network-Observatory-v1.1.0.zip; do
+              Blackwhite-Network-Observatory-v1.2.0.zip; do
     curl -fsSL --retry 2 "$base/$file" -o "$file"
     curl -fsSL --retry 2 "$base/$file.sha256" -o "$file.sha256"
     sha256sum -c "$file.sha256"
@@ -183,11 +183,38 @@ sudo systemctl status blackwhite-observatory
 ## 接入节点
 
 1. 到 **Blackwhite 工作室 → 网络观测 → 探测器**，选择和 CF 监控对应的节点。创建节点凭证，执行页面生成的命令，在交互提示中输入凭证。安装脚本和校验后的发布包由网络观测服务的 HTTPS 下载端点提供。
-2. 在 **测量点和资源** 配置需要的公网端点。CF 公共 API 只显示网络可达性，公网测量目标由管理员填写。根据检测方案选择 IPv4、IPv6、本地探测器或 Globalping 测量点。
-3. 建立计划并运行一轮。在 **实例 → 网络检测** 检查队列、结果和报告；需要公开展示时，在工作室逐项选择发布节点。公开摘要依照 CF 的站点可见性和计划的发布范围，具体报告可单独生成限时分享链接。
+2. 探测器首次连接后，在 **实例 → 网络检测** 或 **工作室 → 网络观测 → 检测方案** 点击 **启用默认检测**。默认按 CF 清单中的节点地址预选 IPv4、IPv6，可按探测器的实际网络调整。
+3. 默认方案安排北京电信、上海联通、广州移动的每周两次 TCP 回程，以及每周一次的 IP 质量和流媒体及 AI 解锁检测。可选每周三网测速，每个地址族每轮最多 96 MiB 应用载荷，协议开销另计。启用时会排队执行首轮，已有方案中的同类检测保持原配置。
 4. **完整 TcpQuality / NodeQuality** 需要启用完整检测执行器，具体依赖在计划面板列出。现有探测器可用页面生成的升级命令保留凭证。报告采集和外部服务可用性取决于实际网络与测量节点。
 
+要测大陆去程、使用自建测量点或设置自定义测速目标，可在 **探测器与测量点** 和 **检测方案** 配置。检测结果默认限管理员查看。需要在首页展示时，在工作室选择发布节点，或为单份报告创建限时分享链接。
+
+旧版网络观测服务可启用每日回程及每周 IP 质量和解锁检测。更新 Worker 或 VPS 服务后即可使用新版定时规则和可选的每周测速。
+
 探测器支持 Linux systemd 与 OpenRC，常规采集继续使用 CF-Server-Monitor 的原生 Agent。月流量重置的提示直接读取 CF 节点的重置日，并按 UTC 计算。报告状态、凭证和流量数据库都保存在同一个持久目录，迁移服务时请一起备份。
+
+## 晶透卡片的 IP 能力
+
+本节适用于 **Blackwhite 1.2.0**，对应 [Aster v1.45.0](https://github.com/shaolonger/Komari-Theme-Aster/releases/tag/v1.45.0) 的检测功能。
+
+1. 更新主题和同一版本的 Worker 或 VPS 服务。保留原有 D1 或数据目录，已有计划、凭证和历史报告可以继续用。Worker 会将探测器下载请求转到 [v1.2.0 Release](https://github.com/imperatorwuming/cf-monitor-theme-blackwhite/releases/tag/v1.2.0)。自建 VPS 服务可在仓库根目录运行 `npm run package` 直接生成这些文件。
+2. 在 **Blackwhite 工作室 → 网络观测 → 探测器** 升级需要检测的节点，确认版本为 **1.2.0** 或更新。节点需要 Bash、curl、jq、Python 3、bc 和 dig，并能访问 GitHub 和对应服务。外部检测在节点执行，浏览器只读取结果。
+3. 在 **检测方案** 重新运行 **IP质量检测** 和 **流媒体和AI解锁检测**，也可以等待下次定时执行。首次使用可选择 **启用默认检测**。IPv4 和 IPv6 各自采集，旧报告缺少的字段不会自动补齐。
+4. 在实例的 **网络检测** 报告中展开 **查看各来源的判定依据**。如果要在首页展示，进入工作室的 **主页IP能力**，选择节点并保存。首页只展示摘要。
+
+亮色和暗色卡片均按六列排列。探测器从 IPQuality 读取 MaxMind 的注册地和使用地，两者一致时标为「原生IP」，不同时标为「广播IP」。这一分类只反映地区对比，不能证明 IP 归属或实际路由。任一地区缺失时显示「未知」，例如 IPinfo Lite 只返回使用地时。
+
+原有 TikTok、Disney+、Netflix、YouTube、Prime Video、Reddit 和 ChatGPT 保留，新增以下五项。
+
+| 服务 | 如何理解结果 |
+| --- | --- |
+| Claude | 「可访问」表示网页入口可达，未验证登录或对话。明确的地区限制页或跳转才作为地区受限的依据。 |
+| Gemini | 检查网页功能开关和服务地区。 |
+| Meta AI | 检查网页应用加载标记和地区限制提示。 |
+| Spotify | 检查当地是否开放注册，无法据此判断订阅或播放权限。 |
+| IGAudio | 检查 Instagram 公开样本的音乐是否静音，其他曲目的结果可能不同。 |
+
+「仅地区」表示只取得了地区信息。遇到验证页、限流、超时等情况且没有其他有效依据时，卡片显示「未知」。原生和 DNS 标签来自连接地址和 DNS 观测，无法判断时留空。
 
 ## 排查网络检测报错
 

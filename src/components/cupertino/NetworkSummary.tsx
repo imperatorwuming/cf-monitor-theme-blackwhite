@@ -321,31 +321,55 @@ export const NetworkSummary = memo(function NetworkSummary({
     );
   };
   // Ping summaries can outlive a binding change until the next poll.
-  const crystalRows = rows.flatMap(source => {
-    if (!settings.homepagePingBindings[String(source.taskId)]?.includes(uuid)) return [];
+  const crystalRows: Array<{
+    key: string | number;
+    name: string;
+    carrier?: Carrier;
+    family: Family;
+    source?: HomepagePingSourceRow;
+    routeCarrier?: Carrier;
+    speedCarrier?: Carrier;
+  }> = rows.flatMap(source => {
+    if (settings.homepagePingBindings && !settings.homepagePingBindings[String(source.taskId)]?.includes(uuid)) return [];
     const identity = identifyPingSource(source);
     const carrier = identity?.carrier;
     const family = identity?.family ?? pingSourceFamily(source);
     const routeCarrier = routeFamilies.includes(family) ? carrier : undefined;
     const speedCarrier = speedFamilies.includes(family) ? carrier : undefined;
     if (!settings.showPingChart && !routeCarrier && !speedCarrier) return [];
-    return [{ carrier, family, source, routeCarrier, speedCarrier }];
+    return [{ key: source.taskId, name: source.name || `任务 #${source.taskId}`, carrier, family, source, routeCarrier, speedCarrier }];
   });
+  if (settings.homepagePingBindings === undefined) {
+    for (const family of FAMILIES) {
+      const observedRoutes = routeFamilies.includes(family) ? routeNode?.[family].filter(row => row.forward || row.return) ?? [] : [];
+      const observedSpeeds = speedFamilies.includes(family)
+        ? speedNode?.[family]?.cities.find(item => item.city === selectedCity)?.rows.filter(row => row.download || row.upload) ?? []
+        : [];
+      const observedCarriers = new Set([...observedRoutes, ...observedSpeeds].map(row => row.carrier));
+      for (const carrier of observedCarriers) {
+        if (crystalRows.some(row => row.family === family && row.carrier === carrier)) continue;
+        crystalRows.push({
+          key: `${family}-${carrier}`, name: `${carrier} IPv${family}`, carrier, family,
+          routeCarrier: observedRoutes.some(row => row.carrier === carrier) ? carrier : undefined,
+          speedCarrier: observedSpeeds.some(row => row.carrier === carrier) ? carrier : undefined,
+        });
+      }
+    }
+  }
   return (
     <section className="crystal-network" aria-label="三网网络表现">
-      {crystalRows.map(({ carrier, family, source, routeCarrier, speedCarrier }) => {
-        const name = source.name || `任务 #${source.taskId}`;
+      {crystalRows.map(({ key, name, carrier, family, source, routeCarrier, speedCarrier }) => {
         const columns = [
           "minmax(0, 20%)",
           routeCarrier && "minmax(0, 21fr)",
-          settings.showPingChart && "minmax(0, 38fr)",
+          settings.showPingChart && source && "minmax(0, 38fr)",
           speedCarrier && "minmax(0, 19fr)",
         ].filter(Boolean).join(" ");
         return (
-          <div className="crystal-network-row" key={source.taskId} data-family={family} data-carrier={carrier} style={{ gridTemplateColumns: columns }}>
+          <div className="crystal-network-row" key={key} data-family={family} data-carrier={carrier} style={{ gridTemplateColumns: columns }}>
             <strong className="crystal-network-name" title={name}>{name}</strong>
             {routeCarrier && routePair(routeCarrier, family)}
-            {settings.showPingChart && (
+            {settings.showPingChart && source && (
               <Link className="crystal-quality" to={buildHomepagePingCompareUrl(uuid, [source.taskId])}
                 aria-label={`${name} 质量历史 · 延迟 ${source.latencyLabel} · 丢包 ${source.lossLabel}`}>
                 <CrystalQuality source={source} />

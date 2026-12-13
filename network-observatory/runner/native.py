@@ -15,6 +15,8 @@ import statistics
 import signal
 import math
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlencode, urlsplit
 from datetime import datetime, timezone
 from contextlib import contextmanager
 from pathlib import Path
@@ -808,6 +810,10 @@ RISK_PROVIDERS = {"IP2Location": "IP2LOCATION", "Scamalytics": "SCAMALYTICS", "i
 SERVICES = {"TikTok": "TikTok", "Disney+": "DisneyPlus", "Netflix": "Netflix",
             "YouTube Premium": "Youtube", "Amazon Prime Video": "AmazonPrimeVideo",
             "Reddit": "Reddit", "ChatGPT": "ChatGPT"}
+DIRECT_SERVICES = {"Claude": "https://claude.ai/", "Gemini": "https://gemini.google.com/app",
+                   "MetaAI": "https://www.meta.ai/",
+                   "Spotify": "https://spclient.wg.spotify.com/signup/public/v1/account?validate=1",
+                   "InstagramAudio": "https://www.instagram.com"}
 IP_TYPES = {"isp": "isp", "line isp": "line-isp", "residential": "isp", "business": "business",
             "hosting": "hosting", "data center": "hosting", "datacenter": "hosting",
             "education": "education", "government": "government", "banking": "banking",
@@ -894,13 +900,234 @@ def media_observation(status, region="", mode=""):
     row = {"status": status}
     if status in ("failed", "unknown"):
         return row
-    region = diagnostic_text(region).strip(" []").upper()
+    # IPQuality removes brackets while serializing regions, including the
+    # opening bracket of ANSI color codes on the YouTube China result.
+    region = re.sub(r"\x1b[0-9;]+m", "", diagnostic_text(region)).strip(" []").upper()
     if re.fullmatch(r"[A-Z]{2}", region):
         row["region"] = region
     mode = {"native": "native", "dns": "dns", "viadns": "dns", "原生": "native"}.get(diagnostic_text(mode).lower())
     if mode and status in ("unlocked", "partial"):
         row["mode"] = mode
     return row
+
+
+# ISO 3166-1 alpha-3 / alpha-2. Gemini uses the former, other services the
+# latter. Keep this offline and reject unrecognised placeholders (e.g. ZZ).
+COUNTRIES = {item[:3]: item[3:] for item in """
+ABWAW AFGAF AGOAO AIAAI ALAAX ALBAL ANDAD AREAE ARGAR ARMAM ASMAS ATAAQ ATFTF ATGAG AUSAU AUTAT
+AZEAZ BDIBI BELBE BENBJ BESBQ BFABF BGDBD BGRBG BHRBH BHSBS BIHBA BLMBL BLRBY BLZBZ BMUBM BOLBO
+BRABR BRBBB BRNBN BTNBT BVTBV BWABW CAFCF CANCA CCKCC CHECH CHLCL CHNCN CIVCI CMRCM CODCD COGCG
+COKCK COLCO COMKM CPVCV CRICR CUBCU CUWCW CXRCX CYMKY CYPCY CZECZ DEUDE DJIDJ DMADM DNKDK DOMDO
+DZADZ ECUEC EGYEG ERIER ESHEH ESPES ESTEE ETHET FINFI FJIFJ FLKFK FRAFR FROFO FSMFM GABGA GBRGB
+GEOGE GGYGG GHAGH GIBGI GINGN GLPGP GMBGM GNBGW GNQGQ GRCGR GRDGD GRLGL GTMGT GUFGF GUMGU GUYGY
+HKGHK HMDHM HNDHN HRVHR HTIHT HUNHU IDNID IMNIM INDIN IOTIO IRLIE IRNIR IRQIQ ISLIS ISRIL ITAIT
+JAMJM JEYJE JORJO JPNJP KAZKZ KENKE KGZKG KHMKH KIRKI KNAKN KORKR KWTKW LAOLA LBNLB LBRLR LBYLY
+LCALC LIELI LKALK LSOLS LTULT LUXLU LVALV MACMO MAFMF MARMA MCOMC MDAMD MDGMG MDVMV MEXMX MHLMH
+MKDMK MLIML MLTMT MMRMM MNEME MNGMN MNPMP MOZMZ MRTMR MSRMS MTQMQ MUSMU MWIMW MYSMY MYTYT NAMNA
+NCLNC NERNE NFKNF NGANG NICNI NIUNU NLDNL NORNO NPLNP NRUNR NZLNZ OMNOM PAKPK PANPA PCNPN PERPE
+PHLPH PLWPW PNGPG POLPL PRIPR PRKKP PRTPT PRYPY PSEPS PYFPF QATQA REURE ROURO RUSRU RWARW SAUSA
+SDNSD SENSN SGPSG SGSGS SHNSH SJMSJ SLBSB SLESL SLVSV SMRSM SOMSO SPMPM SRBRS SSDSS STPST SURSR
+SVKSK SVNSI SWESE SWZSZ SXMSX SYCSC SYRSY TCATC TCDTD TGOTG THATH TJKTJ TKLTK TKMTM TLSTL TONTO
+TTOTT TUNTN TURTR TUVTV TWNTW TZATZ UGAUG UKRUA UMIUM URYUY USAUS UZBUZ VATVA VCTVC VENVE VGBVG
+VIRVI VNMVN VUTVU WLFWF WSMWS YEMYE ZAFZA ZMBZM ZWEZW
+""".split()}
+COUNTRY_CODES = frozenset(COUNTRIES.values()) | {"XK"}
+
+
+def country_code(value):
+    if not isinstance(value, str) or value.strip() == "No":
+        return None
+    code = value.strip().upper()
+    return code if code in COUNTRY_CODES else COUNTRIES.get(code)
+
+
+def service_request(url, family, env, root, form=None, *, jar=None, referer=None):
+    """Only fixed public endpoints, no local credentials or automatic redirects."""
+    if cancelled():
+        return 0, "", "", ""
+    with tempfile.NamedTemporaryFile(dir=root) as body:
+        args = ["curl", "-q", "-" + family, "-sS", "--proto", "=https", "--compressed",
+                "--max-time", "8", "--connect-timeout", "4", "--max-filesize", "3145728",
+                "-A", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "-H", "Accept-Language: en-US,en;q=0.9", "-o", body.name,
+                "-w", r"%{http_code}\n%{redirect_url}\n%{remote_ip}"]
+        if jar:
+            # Ephemeral anonymous Instagram session, confined to the same
+            # origin. Never put session values on the command line.
+            base = DIRECT_SERVICES["InstagramAudio"]
+            if not url.startswith(base + "/"):
+                raise ValueError("Invalid public sample origin")
+            args += ["-c", str(jar), "-b", str(jar)]
+            if referer:
+                headers = ["Origin: " + base, "Referer: " + referer, "X-IG-App-ID: 936619743392459",
+                           "X-ASBD-ID: 129477", "X-IG-WWW-Claim: 0"]
+                if form:
+                    csrf = re.search(r"\tcsrftoken\t([a-zA-Z0-9_-]{1,128})\s*$", jar.read_text(), re.M)
+                    if csrf:
+                        headers.append("X-CSRFToken: " + csrf[1])
+                    headers.extend(["X-FB-LSD: " + form["lsd"], "X-FB-Friendly-Name: " + form["fb_api_req_friendly_name"],
+                                    "X-Requested-With: XMLHttpRequest"])
+                    args += ["--data-binary", "@-"]
+                header_file = jar.with_suffix(".headers")
+                header_file.write_text("\n".join(headers))
+                args += ["-H", "@" + str(header_file)]
+        code, meta, _ = execute([*args, url], timeout=10, env=env, cwd=str(root),
+                                input_text=urlencode(form) if form else "")
+        if code or meta.count("\n") != 2:
+            return 0, "", "", ""
+        http, redirect, peer = meta.split("\n")
+        if not peer or str(ipaddress.ip_address(peer).version) != family:
+            return 0, "", "", ""
+        return int(http), body.read(3145728).decode("utf-8", "replace"), redirect, peer
+
+
+def service_mode(name, family, peer, env):
+    # IPQuality's private address and wildcard DNS signals, scoped to the
+    # actual address family. A failed DNS query does not establish native DNS.
+    if not peer or cancelled():
+        return None
+    if not ipaddress.ip_address(peer).is_global:
+        return "dns"
+    host_name = "spotify.com" if name == "Spotify" else urlsplit(DIRECT_SERVICES[name]).hostname
+    try:
+        code, output, _ = execute(["dig", "+time=2", "+tries=1", "test" + os.urandom(6).hex() + "." + host_name,
+                                   "AAAA" if family == "6" else "A"], timeout=3, env=env, input_text="")
+    except OSError:
+        return None
+    if code:
+        return None
+    if "status: NXDOMAIN" in output:
+        return "native"
+    if "status: NOERROR" in output and re.search(r"\bANSWER: [1-9]", output):
+        return "dns"
+    return None
+
+
+def service_signal(name, http, body, redirect=""):
+    """Interpret only service-specific signals. A generic 200/403 isn't proof."""
+    failed, unknown = {"status": "failed"}, {"status": "unknown"}
+    if not http or http == 429 or http >= 500:
+        return failed
+    if http == 451:
+        return {"status": "blocked"}
+    if name == "Claude" and 300 <= http < 400:
+        target = urlsplit(redirect)
+        if target.hostname in ("www.anthropic.com", "anthropic.com", "claude.ai") and target.path.rstrip("/") in (
+                "/app-unavailable-in-region", "/unavailable"):
+            return {"status": "blocked"}
+    if re.search(r"challenge-platform|executeChallenge\(|<title>Just a moment|cf-chl-", body, re.I):
+        return unknown
+    if name == "MetaAI" and http in (200, 403) and "AbraGeoBlockedErrorRoot" in body:
+        return {"status": "blocked"}
+    if http != 200:
+        return unknown
+    if name == "Spotify":
+        try:
+            record = object_or_empty(json.loads(body))
+        except (ValueError, RecursionError):
+            return unknown
+        region = country_code(record.get("country"))
+        launched = record.get("is_country_launched")
+        if str(record.get("status")) in ("120", "320") or launched is False or region == "CN":
+            return media_observation("blocked", region)
+        if launched is True and region:
+            return media_observation("unlocked", region)
+        return media_observation("region", region) if region else unknown
+    if name == "InstagramAudio":
+        found = re.search(r'"PolarisSiteData",\s*\[\],\s*\{[^{}]{0,512}?"country_code"\s*:\s*"([A-Z]{2})"', body)
+        region = country_code(found[1]) if found else None
+        muted = set(re.findall(r'"(?:music_consumption_info|clips_music_attribution_info)"\s*:\s*\{[^{}]{0,4096}?"should_mute_audio"\s*:\s*(true|false)', body))
+        if len(muted) == 1:
+            return media_observation("unlocked" if "false" in muted else "blocked", region)
+        return media_observation("region", region) if region else unknown
+    if name == "Gemini":
+        page = body.replace('\\"', '"')
+        found = re.search(r',2,1,200,"([A-Z]{3})"', page)
+        region = country_code(found[1]) if found else None
+        flags = set(re.findall(r'(?:\b45631641,null,|"45631641"\s*:\s*)(true|false)', page))
+        if len(flags) == 1 and "BardChatUi" in page:
+            return media_observation("unlocked" if "true" in flags else "blocked", region)
+        if region:
+            return media_observation("region", region)
+    if name == "MetaAI" and "KadabraRootContainer" in body:
+        found = re.search(r'"(?:ipCountry|country_code)"\s*:\s*"([A-Z]{2})"', body)
+        return media_observation("unlocked", country_code(found[1]) if found else "")
+    if name == "Claude" and re.search(r"<title[^>]*>[^<]{0,60}\bClaude\b", body, re.I):
+        if re.search(r"Claude (?:is not|isn.t) available in your (?:country|region)", body, re.I):
+            return {"status": "blocked"}
+        if re.search(r"Sign in to Claude|Log in to Claude|Welcome to Claude|Continue with Google|/login\?", body, re.I):
+            return {"status": "reachable"}
+    return unknown
+
+
+def instagram_audio(family, env, root):
+    # Public sample posts from ba.sh/IPQuality. Never infer music rights
+    # from Instagram's country, a login wall, or a removed post.
+    base = DIRECT_SERVICES["InstagramAudio"]
+    best, address = {"status": "failed"}, ""
+    samples = (("DgYNo9lBlfi", "4042040655068157922"), ("DgdXP7MBPFz", "4043490289862898035"))
+    public_posts = []
+    for shortcode, media_id in samples:
+        post = base + "/p/" + shortcode + "/"
+        http, body, _, peer = service_request(post, family, env, root)
+        row = service_signal("InstagramAudio", http, body)
+        if row["status"] in ("unlocked", "blocked"):
+            return row, peer
+        if row["status"] == "region":
+            best, address = row, peer
+            if "/accounts/login" not in body[:2048]:
+                public_posts.append((post, media_id))
+        elif best["status"] == "failed":
+            best = row
+        if http in (403, 429):
+            return best, address
+    if not public_posts or cancelled():
+        return best, address
+    # A public post shell may omit the actual audio metadata. Use the
+    # logged-out post query from IPQuality only for those public samples.
+    with tempfile.TemporaryDirectory(dir=root) as session:
+        jar = Path(session) / "anonymous"
+        jar.touch(mode=0o600)
+        http, home, _, _ = service_request(base + "/", family, env, root, jar=jar)
+        token = re.search(r'"LSD",\s*\[\],\s*\{"token":"([a-zA-Z0-9_-]{1,128})"', home)
+        if http != 200 or not token or "/accounts/login" in home[:2048]:
+            return best, address
+        for post, media_id in public_posts:
+            ruling = base + "/api/v1/web/get_ruling_for_content/?content_type=MEDIA&target_id=" + media_id
+            code, _, _, _ = service_request(ruling, family, env, root, jar=jar, referer=post)
+            if code != 200:
+                break
+            form = {"lsd": token[1], "doc_id": "27130156389949648", "fb_api_caller_class": "RelayModern",
+                    "fb_api_req_friendly_name": "PolarisLoggedOutDesktopWWWPostRootContentQuery",
+                    "server_timestamps": "true", "variables": json.dumps({"media_id": media_id})}
+            code, data, _, remote = service_request(base + "/api/graphql", family, env, root, form, jar=jar, referer=post)
+            if code != 200:
+                break
+            audio = service_signal("InstagramAudio", code, data)
+            if audio["status"] in ("unlocked", "blocked"):
+                audio.setdefault("region", best["region"])
+                return audio, remote
+    return best, address
+
+
+def probe_service(name, family, env, root, event):
+    _task_local.cancel = event
+    try:
+        if name == "InstagramAudio":
+            row, peer = instagram_audio(family, env, root)
+        else:
+            url = DIRECT_SERVICES[name]
+            http, body, redirect, peer = service_request(url, family, env, root)
+            if name == "Claude" and 300 <= http < 400 and urlsplit(redirect).path.rstrip("/") == "/login":
+                http, body, redirect, peer = service_request(url + "login", family, env, root)
+            row = service_signal(name, http, body, redirect)
+        if row["status"] == "unlocked":
+            mode = service_mode(name, family, peer, env)
+            if mode:
+                row["mode"] = mode
+        return row
+    except (OSError, ValueError, RecursionError):
+        return {"status": "failed"}
 
 
 def media_rows(output, primary):
@@ -928,6 +1155,9 @@ def media_rows(output, primary):
         for row in sources.values():
             if row["status"] not in ("failed", "unknown"):
                 result[key] = row
+                if (key == "Youtube" and row["status"] == "blocked" and "region" not in row and
+                        sources.get("regionRestriction") == {"status": "blocked", "region": "CN"}):
+                    result[key] = {**row, "region": "CN"}
                 break
     return result, evidence
 
@@ -1027,9 +1257,16 @@ blackwhite_provider_json(){
 local value=${1//\\033/$'\033'}
 printf '%s' "$value" | sed -e $'s|\033\\[[0-9;]*m||g' -e 's/^[[:space:]]*//; s/[[:space:]]*$//'
 }""" + source[after_clean:]
-    source = source.replace(save, r"""local blackwhite_mode=full
-[[ $mode_lite == 1 ]] && blackwhite_mode=lite
-ipjson=$(printf '%s' "$ipjson" | jq --arg mode "$blackwhite_mode" "$type_updates$score_updates$media_updates.Head.Mode = \$mode")""")
+    # Pass codes as data. Never re-enable the upstream metadata projection
+    # (IP, coordinates, map URL, etc.). IPinfo's abuse contact is not a registry.
+    source = source.replace(save, r"""local blackwhite_mode=full used="${maxmind[countrycode]}" registered="${maxmind[regcountrycode]}"
+if [[ $mode_lite == 1 ]]; then
+    blackwhite_mode=lite
+    used="${ipinfo[countrycode]}"
+    registered=""
+fi
+ipjson=$(printf '%s' "$ipjson" | jq --arg mode "$blackwhite_mode" --arg used "$used" --arg registered "$registered" \
+    "$type_updates$score_updates$media_updates.Head.Mode = \$mode | .Info = {used: \$used, registered: \$registered}")""")
     script.write_text(source)
     return True
 
@@ -1056,10 +1293,17 @@ def run_ip_checks(root, kind, family, env):
 def ip_result(report, diagnostic):
     values, scores = ip_rows(report), risk_scores(report)
     mode = object_or_empty(report.get("Head")).get("Mode")
+    info = object_or_empty(report.get("Info"))
+    fields = ("used",) if mode == "lite" else ("used", "registered")
+    location = {}
+    for key in fields:
+        code = country_code(info.get(key))
+        if code:
+            location[key] = code
     db_ip = read_score(object_or_empty(report.get("Score")).get("DBIP"))
     if db_ip not in ("0", "50", "100"):
         db_ip = None
-    if not values and not scores and db_ip is None:
+    if not values and not scores and db_ip is None and not location:
         return {"kind": "ip-quality", "state": "failed", "diagnostic": diagnostic or "该地址族未返回可识别的 IP 质量数据"}
     missing_providers = [name for name in PROVIDERS if not values.get(name, {}).get("usage")
                          or (name != "AbuseIPDB" and not values.get(name, {}).get("company"))]
@@ -1073,20 +1317,44 @@ def ip_result(report, diagnostic):
         issues.append("未取得评分：" + "、".join(missing_scores))
     return {"kind": "ip-quality", "state": "partial" if issues else "ok", "providers": values,
             "diagnostic": "。".join(issues), **({"riskScores": scores} if scores else {}),
+            **({"ipLocation": location} if location else {}),
             **({"ipMode": mode} if mode in ("full", "lite") else {}),
             **({"dbIpScore": db_ip} if db_ip is not None else {})}
 
 
-def media_result(report, output, issues):
+def media_result(report, output, issues, direct=None):
     rows, evidence = media_rows(output, object_or_empty(report.get("Media")))
+    # The old Claude check treats network errors as "No". Keep it out of
+    # the verdict. The other two secondary checks supply location only.
+    hints = {}
+    for line in ANSI.sub("", output).splitlines():
+        label, _, value = line.strip().partition(":")
+        name = {"google gemini location": "Gemini", "spotify region": "Spotify"}.get(label.lower())
+        region = country_code(value)
+        if name and region:
+            hints[name] = region
+    for name, row in (direct or {}).items():
+        sources = evidence[name] = {"service": row}
+        if name in hints:
+            sources["regionRestriction"] = media_observation("region", hints[name])
+        if row["status"] in ("failed", "unknown"):
+            if name in hints:
+                rows[name] = sources["regionRestriction"]
+        else:
+            rows[name] = row
+        if name in hints and row.get("region") and row["region"] != hints[name]:
+            issues.append(name + " 地区不一致，采用服务端结果")
+        if rows.get(name, {}).get("status") == "region":
+            issues.append(name + " 仅识别到地区")
     conflicts = []
     for name, sources in evidence.items():
         main, secondary = sources.get("ipQuality"), sources.get("regionRestriction")
         if main and secondary and all(row["status"] not in ("unknown", "failed") for row in (main, secondary)):
             if main["status"] != secondary["status"] or (main.get("region") and secondary.get("region") and main["region"] != secondary["region"]):
                 conflicts.append(name)
-    missing = [name for name in SERVICES.values() if name not in rows]
-    missing_metadata = [name for name, row in rows.items() if row["status"] == "unlocked" and (not row.get("region") or not row.get("mode"))]
+    missing = [name for name in (*SERVICES.values(), *DIRECT_SERVICES) if name not in rows]
+    missing_metadata = [name for name, row in rows.items() if name not in DIRECT_SERVICES and
+                        row["status"] == "unlocked" and (not row.get("region") or not row.get("mode"))]
     if missing:
         issues.append("未能确认：" + "、".join(missing))
     if missing_metadata:
@@ -1114,8 +1382,15 @@ def home_diagnostics(kind, family):
                 return ip_result(report, diagnostic)
             issues = [diagnostic] if diagnostic else []
             output = ""
-            if not cancelled():
+            # Run the additional service checks alongside the existing regional
+            # script within the same task deadline, with bounded concurrency.
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                event = getattr(_task_local, "cancel", None)
+                jobs = {name: pool.submit(probe_service, name, family, env, root, event)
+                        for name in DIRECT_SERVICES if not cancelled()}
                 script = root / "region.sh"
+                if cancelled():
+                    return {**failed, "diagnostic": "检测已取消"}
                 if not download(MEDIA_SCRIPT, script, env):
                     issues.append("RegionRestrictionCheck 下载或校验失败")
                 elif not select_media_checks(script, family):
@@ -1125,7 +1400,7 @@ def home_diagnostics(kind, family):
                                               cwd=directory, input_text="")
                     if code:
                         issues.append("RegionRestrictionCheck 执行超时" if code == 124 else "RegionRestrictionCheck 未正常结束")
-            return media_result(report, output, issues)
+            return media_result(report, output, issues, {name: job.result() for name, job in jobs.items()})
     except (OSError, ValueError):
         return {**failed, "diagnostic": "主页检测执行失败"}
 

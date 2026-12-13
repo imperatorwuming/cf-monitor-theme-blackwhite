@@ -36,7 +36,9 @@ test('invalid rules are rejected and legacy schedules stay compatible', () => {
  for(const rule of [days(0,'2026-10-28','09:00'),days(366,'2026-10-28','09:00'),days(3,'2026-02-30','09:00'),days(3,'2026-10-28','25:00'),{type:'interval',minutes:30}])
   assert.throws(()=>timing({type:'rules',rules:[rule]},'nodequality-full'));
  assert.throws(()=>timing({type:'rules',rules:[]},'tcpquality-full'));
- assert.throws(()=>timing({type:'rules',rules:[days(2,'2026-10-28','09:00')]},'routes'));
+ assert.throws(()=>timing({type:'rules',rules:[days(2,'2026-10-28','09:00')]},'websites'));
+ assert.throws(()=>timing({type:'rules',rules:[{type:'interval',minutes:720}]},'speed'));
+ assert.deepEqual(timing({type:'interval',minutes:30},'routes'),{type:'interval',minutes:30});
  assert.throws(()=>timing({type:'rules',rules:[{type:'rules',rules:[]}]},'tcpquality-full'));
 });
 

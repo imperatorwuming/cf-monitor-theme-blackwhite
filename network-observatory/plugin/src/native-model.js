@@ -23,7 +23,8 @@ function offset(zone, now) {
   return value;
 }
 const FULL_KINDS = ["tcpquality-full", "nodequality-full"];
-const RULE_KINDS = [...FULL_KINDS, ...DIAGNOSTICS];
+const DIAGNOSTIC_KINDS = [...FULL_KINDS, ...DIAGNOSTICS];
+const RULE_KINDS = [...DIAGNOSTIC_KINDS, "routes", "speed"];
 function timing(input, kind, inRules = false) {
   if (input?.type === "rules") {
     if (inRules || !RULE_KINDS.includes(kind) || !Array.isArray(input.rules) || input.rules.length < 1 || input.rules.length > 8)
@@ -66,7 +67,7 @@ function timing(input, kind, inRules = false) {
     input?.minutes || (RULE_KINDS.includes(kind) || kind === "speed" ? 1440 : kind === "routes" ? 60 : 15),
   );
   if (
-    !(RULE_KINDS.includes(kind)
+    !(DIAGNOSTIC_KINDS.includes(kind)
       ? [60, 120, 180, 240, 360, 480, 720, 1440].includes(minutes) || (DIAGNOSTICS.includes(kind) && [5, 15, 30].includes(minutes))
       : [5, 15, 30, 60, 360, 720, 1440].includes(minutes)) ||
     (kind === "speed" && minutes < 1440)

@@ -56,7 +56,7 @@ export interface ResolvedThemeSettings {
   mobileNodeViewMode: NodeViewMode;
   enableAdminButton: boolean;
   showPingChart: boolean;
-  homepagePingBindings: HomepagePingTaskBindings;
+  homepagePingBindings?: HomepagePingTaskBindings;
   homepagePingTaskOrder: HomepagePingTaskOrder;
   homepagePingAggregationStrategy: HomepagePingAggregationStrategy;
   homepagePingPrimaryTasks: HomepagePingPrimaryTasks;
@@ -101,7 +101,6 @@ export const DEFAULT_THEME_SETTINGS: ResolvedThemeSettings = {
   mobileNodeViewMode: "compact",
   enableAdminButton: true,
   showPingChart: true,
-  homepagePingBindings: {},
   homepagePingTaskOrder: {},
   homepagePingAggregationStrategy: DEFAULT_HOMEPAGE_PING_AGGREGATION_STRATEGY,
   homepagePingPrimaryTasks: {},
@@ -171,7 +170,9 @@ function normalizePlainText(value: unknown) {
 export function normalizeThemeSettings(
   settings: (ThemeSettings & Record<string, unknown>) | null | undefined,
 ): ResolvedThemeSettings {
-  const homepagePingBindings = normalizeHomepagePingTaskBindings(settings?.homepagePingBindings);
+  const homepagePingBindings = settings?.homepagePingBindings === undefined
+    ? undefined
+    : normalizeHomepagePingTaskBindings(settings.homepagePingBindings);
   const homeFacetDimensions = normalizeHomeFacetDimensions(settings?.homeFacetDimensions);
   const homeSavedViews = normalizeHomeSavedViews(settings?.homeSavedViews, homeFacetDimensions);
 
@@ -190,7 +191,7 @@ export function normalizeThemeSettings(
     enableAdminButton: enabledUnlessFalse(settings?.enableAdminButton),
     showPingChart: enabledUnlessFalse(settings?.showPingChart),
     homepagePingBindings,
-    homepagePingTaskOrder: normalizeHomepagePingTaskOrder(settings?.homepagePingTaskOrder, homepagePingBindings),
+    homepagePingTaskOrder: normalizeHomepagePingTaskOrder(settings?.homepagePingTaskOrder, homepagePingBindings ?? {}),
     homepagePingAggregationStrategy: normalizeHomepagePingAggregationStrategy(
       settings?.homepagePingAggregationStrategy,
     ),

@@ -2710,6 +2710,8 @@
 .network-workspace .network-instance-plan-grid .network-actions { width: 100%; justify-content: space-between; align-items: center; gap: 8px; }
 .network-instance-plan-grid .network-actions a { font-size: 12px; }
 .network-workspace .network-instance-plan-grid button { min-height: 32px; padding: 5px 10px; }
+.quick-network-plans { display: grid; gap: 8px; }
+.quick-network-plans .node-search-switcher { max-width: 32rem; }
 
 @media (max-width: 600px) {
   .network-workspace .network-instance-plan-grid .network-instance-plan { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 9px 10px; }

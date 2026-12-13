@@ -2,7 +2,8 @@ import { memo, useId, useState, type ComponentProps } from "react";
 import { ChevronDown } from "lucide-react";
 import { NetworkSummary } from "./NetworkSummary";
 import { useHomeRoutes } from "@/hooks/useHomeRoutes";
-import { IP_PROVIDERS, MEDIA_SERVICES, RISK_PROVIDERS, dbIpRisk, ipKinds, mediaStatuses, riskPresentation, riskValue, type HomeDiagnosticNode } from "@/services/homeDiagnostics";
+import { IP_PROVIDERS, MEDIA_SERVICES, RISK_PROVIDERS, dbIpRisk, ipKinds, ipLocationType, isYoutubeChina, mediaDescriptions, mediaStatuses, riskPresentation, riskValue, type HomeDiagnosticNode } from "@/services/homeDiagnostics";
+import { regionLabel } from "@/utils/regionLabel";
 import { formatDisplayDateTime } from "@/utils/timeDisplay";
 
 const QUOTA_SEGMENTS = 35;
@@ -36,6 +37,24 @@ export const CrystalTrafficReset = memo(function CrystalTrafficReset({ uuid }: {
     </section>
   );
 });
+
+function IpIdentity({ snapshot }: { snapshot: NonNullable<HomeDiagnosticNode["ip-quality"]>[Family] }) {
+  const location = snapshot?.state === "failed" ? undefined : snapshot?.ipLocation;
+  const type = ipLocationType(location);
+  const source = snapshot?.ipMode === "lite" ? "IPinfo Lite" : "MaxMind";
+  return <>
+    <span className="crystal-ip-type" data-type={type}
+      title={type === "未知" ? "注册地或使用地缺失，无法判断 IP 类型" : source + " · 按注册地与使用地是否一致判断"}>
+      {type}
+    </span>
+    {([["注册", location?.registered], ["使用", location?.used]] as const).map(([label, code]) => (
+      <span className="crystal-ip-country" key={label} title={label + "地 · " + (code ? regionLabel(code) + " · " + source : "未知")}>
+        <span>{label}<span className="crystal-country-suffix">地</span></span>
+        <b>{code || "—"}</b>
+      </span>
+    ))}
+  </>;
+}
 
 function IpQuality({ snapshot, family, timeZone }: {
   snapshot: NonNullable<HomeDiagnosticNode["ip-quality"]>[Family]; family: Family; timeZone: string;
@@ -93,11 +112,15 @@ function MediaUnlock({ snapshot, family, timeZone }: {
         <ul className="crystal-unlock-list">
           {(Object.entries(MEDIA_SERVICES) as [keyof typeof MEDIA_SERVICES, string][]).map(([key, label]) => {
             const row = services[key];
-            const tone = row?.status === "unlocked" ? "good" : row?.status === "blocked" ? "bad" : row?.status === "partial" ? "warn" : "neutral";
-            return <li key={key}>
+            const china = isYoutubeChina(key, row);
+            const tone = row?.status === "unlocked" ? "good" : row?.status === "blocked" ? "bad" : row?.status === "partial" ? "warn"
+              : row?.status === "region" || row?.status === "reachable" ? "info" : "neutral";
+            return <li key={key} title={mediaDescriptions[key]}>
               <strong title={key === "AmazonPrimeVideo" ? "Amazon Prime Video" : undefined}>{key === "AmazonPrimeVideo" ? "AmazonPV" : label}</strong>
-              <span className="crystal-diagnostic-badge" data-tone={tone}>{row ? mediaStatuses[row.status] : "暂无"}</span>
-              {(row?.region || row?.mode) && <span className="crystal-unlock-tags">
+              <span className="crystal-diagnostic-badge" data-tone={tone} data-region-restriction={china ? "CN" : undefined}>
+                {china ? "中国 CN" : row ? mediaStatuses[row.status] : "未知"}
+              </span>
+              {!china && (row?.region || row?.mode) && <span className="crystal-unlock-tags">
                 {row.region && <span>{row.region}</span>}
                 {row.mode && <span data-mode={row.mode}>{row.mode === "native" ? "原生" : "DNS"}</span>}
               </span>}
@@ -135,6 +158,7 @@ export const CrystalNetwork = memo(function CrystalNetwork({ uuid, ping, denseVi
         <section id={panelId} className="crystal-panel crystal-diagnostic" aria-label="IP能力" hidden={!expanded}>
           <header className="crystal-diagnostic-header">
             <h3>IP能力</h3>
+            {ip && <IpIdentity snapshot={ip[family]} />}
             <div className="crystal-family-tabs" role="group" aria-label="IP能力地址族">
               {FAMILIES.map(value => <button key={value} type="button" aria-pressed={family === value} onClick={() => select(value)}>IPv{value}</button>)}
             </div>

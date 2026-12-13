@@ -59,6 +59,7 @@ export function managedSettingsSignature(settings: ThemeSettings & Record<string
 export function buildStudioPayload(server: ThemeSettings & Record<string, unknown>, draft: ThemeSettings & Record<string, unknown>) {
   const next: ThemeSettings & Record<string, unknown> = { ...server, ...pickManagedThemeSettings(normalizeThemeSettings(draft)) };
   delete next.homepagePingTask;
+  if (next.homepagePingBindings === undefined) delete next.homepagePingBindings;
   return next;
 }
 

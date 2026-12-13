@@ -77,6 +77,8 @@
 .report-diagnostic-family { display: grid; align-content: start; min-width: 0; gap: .55rem; padding: .8rem; border: 1px solid var(--border-subtle); border-radius: .75rem; }
 .report-diagnostic-family h4 { display: flex; align-items: center; gap: .6rem; }
 .report-diagnostic-family table { width: 100%; text-align: left; }
+.report-diagnostic-family .network-badge[data-state="blocked"] { background: #b91628; color: #fff; }
+.report-unlock-restricted-region { color: var(--status-offline); font-weight: 650; }
 .report-module {
   background: var(--surface-a, #fff);
   border: 1px solid var(--border-subtle, #e1e6ee);

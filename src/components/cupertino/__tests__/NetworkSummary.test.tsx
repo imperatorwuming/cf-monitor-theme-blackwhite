@@ -33,7 +33,7 @@ const retainedSpeeds = homeSpeedsSchema.parse({
   nodes: { [uuid]: { "4": { reportId: "report", plannedAt: at, at, family: "4", state: "ok", cities: [] }, "6": null } },
 });
 
-function renderSummary(routes?: HomeRoutes, speeds?: HomeSpeeds) {
+function renderSummary(routes?: HomeRoutes, speeds?: HomeSpeeds, theme?: Partial<ReturnType<typeof useThemeSettings>>) {
   vi.mocked(useHomeRoutes).mockReturnValue({ data: routes, isPending: false, isError: false, displayTimeZone: "UTC" });
   vi.mocked(useHomeSpeeds).mockReturnValue({ data: speeds, displayTimeZone: "UTC" });
   vi.mocked(useThemeSettings).mockReturnValue({
@@ -41,11 +41,36 @@ function renderSummary(routes?: HomeRoutes, speeds?: HomeSpeeds) {
     homepagePingBindings: { 1: [uuid], 2: [uuid] },
     showPingChart: true,
     isReady: true, isLoading: false, isError: false,
+    ...theme,
   });
   return renderToStaticMarkup(<MemoryRouter><NetworkSummary uuid={uuid} ping={ping} denseView="compact" /></MemoryRouter>);
 }
 
 describe("Crystal card observation columns", () => {
+  it("shows native Ping results before the node has a saved binding", () => {
+    const html = renderSummary(undefined, undefined, { homepagePingBindings: undefined });
+    expect(html.match(/class="crystal-quality"/g)).toHaveLength(2);
+    expect(html).toContain("170");
+    expect(html).not.toMatch(/class="crystal-(route|speed)-pair"/);
+  });
+
+  it("honors explicit empty bindings and the chart visibility preference", () => {
+    expect(renderSummary(undefined, undefined, { homepagePingBindings: {} })).not.toContain('class="crystal-quality"');
+    expect(renderSummary(undefined, undefined, { homepagePingBindings: undefined, showPingChart: false })).not.toContain('class="crystal-quality"');
+  });
+
+  it("shows an observed address family on automatic cards without a matching native Ping slot", () => {
+    const routes = homeRoutesSchema.parse({
+      available: true, configuredFamilies: { [uuid]: ["6"] },
+      nodes: { [uuid]: { "4": [], "6": [{ carrier: "电信", forward: null, return: { label: "IPv6 实测回程", asns: [], at, samples: 1, state: "ok" } }] } },
+    });
+    const html = renderSummary(routes, undefined, { homepagePingBindings: undefined });
+    expect(html).toContain("IPv6 实测回程");
+    expect(html.match(/class="crystal-quality"/g)).toHaveLength(2);
+    expect(html.match(/class="crystal-network-row"/g)).toHaveLength(3);
+    expect(renderSummary(routes)).not.toContain("IPv6 实测回程");
+  });
+
   it("keeps the empty notice and Ping cells when the service is unavailable", () => {
     const html = renderSummary();
     expect(html).toContain("暂无线路观测；可在工作室配置网络观测。");

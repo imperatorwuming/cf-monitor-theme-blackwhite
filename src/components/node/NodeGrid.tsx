@@ -913,9 +913,9 @@ export function NodeGrid() {
   });
   const selectedPingTaskByClient = useMemo(
     () =>
-      themeSettings.isReady
+      themeSettings.isReady && themeSettings.homepagePingBindings
         ? invertHomepagePingTaskBindings(themeSettings.homepagePingBindings)
-        : new Map<string, number>(),
+        : undefined,
     [themeSettings.homepagePingBindings, themeSettings.isReady],
   );
   const workbenchNodesByUuid = useMemo(() => {
@@ -936,7 +936,7 @@ export function NodeGrid() {
           trafficDown: node.monthlyDown ?? node.trafficDown,
           netUp: node.netUp,
           netDown: node.netDown,
-          hasPingBinding: selectedPingTaskByClient.has(node.uuid),
+          hasPingBinding: selectedPingTaskByClient?.has(node.uuid) ?? (pingByUuid.get(node.uuid)?.isAssigned === true),
           includeAgentVersion,
           ping: pingByUuid.get(node.uuid),
         }),

@@ -367,8 +367,8 @@ export function ThemeManage() {
         hourCycle: "h23",
       });
   const locallyPrunedDraftBindings = useMemo(
-    () => pruneBindings(draftBindings),
-    [draftBindings],
+    () => pruneBindings(draftBindings ?? Object.fromEntries(sortedTasks.map(task => [String(task.id), task.clients]))),
+    [draftBindings, sortedTasks],
   );
   const prunedDraftBindings = useMemo(() => {
     const bindings = locallyPrunedDraftBindings;
@@ -377,8 +377,9 @@ export function ThemeManage() {
       : bindings;
   }, [activePingTaskIds, canValidatePingTasks, locallyPrunedDraftBindings]);
   const normalizedDraftPingPrimaryTasks = useMemo(
-    () => normalizeHomepagePingPrimaryTasks(draftPingPrimaryTasks, prunedDraftBindings),
-    [draftPingPrimaryTasks, prunedDraftBindings],
+    () => normalizeHomepagePingPrimaryTasks(draftPingPrimaryTasks,
+      draftBindings === undefined && !canValidatePingTasks ? undefined : prunedDraftBindings),
+    [canValidatePingTasks, draftBindings, draftPingPrimaryTasks, prunedDraftBindings],
   );
   const normalizedDraftPingTaskGroups = useMemo(
     () => {
@@ -439,7 +440,7 @@ export function ThemeManage() {
       displayTimeZone: normalizedDraftDisplayTimeZone,
       desktopNodeViewMode: draftDesktopNodeViewMode,
       mobileNodeViewMode: draftMobileNodeViewMode,
-      homepagePingBindings: prunedDraftBindings,
+      homepagePingBindings: draftBindings === undefined ? undefined : prunedDraftBindings,
       homepagePingTaskOrder: normalizeHomepagePingTaskOrder(draftPingTaskOrder, prunedDraftBindings),
       homepagePingAggregationStrategy: draftPingAggregationStrategy,
       homepagePingPrimaryTasks: normalizedDraftPingPrimaryTasks,
@@ -482,6 +483,7 @@ export function ThemeManage() {
       normalizedDraftDisplayTimeZone,
       draftDesktopNodeViewMode,
       draftMobileNodeViewMode,
+      draftBindings,
       prunedDraftBindings,
       draftPingAggregationStrategy,
       normalizedDraftPingPrimaryTasks,
@@ -1129,15 +1131,15 @@ export function ThemeManage() {
         title="主页延迟检测"
         description={
           <>
-            为每台 VPS 选择首页展示的 Ping 任务，支持多选 VPS 批量配置。卡片完整展示已选任务，并始终按配置顺序排列；聚合策略只影响汇总数值。
+            默认显示 CF-Server-Monitor 已采集的 Ping 数据。可改为按节点选择线路和显示顺序。
             {" "}
             如果当前还没有可用任务，请先前往
             {" "}
             <a href={adminUrl()} className="studio-text-link">
-              后台 Ping 管理
+              CF-Server-Monitor 后台
             </a>
             {" "}
-            创建任务，再回来完成绑定。
+            检查延迟监控设置。
           </>
         }
         aside={
@@ -1147,8 +1149,16 @@ export function ThemeManage() {
         }
       >
         <div id="network-ping" className="flex flex-col gap-4">
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" checked={draftBindings === undefined}
+              disabled={tasksLoading || clientsLoading}
+              onChange={e => setDraftBindings(e.target.checked ? undefined : prunedDraftBindings)} />
+            自动显示 CF-Server-Monitor 已采集的 Ping 线路
+          </label>
           <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(240px,320px)]">
-            <p className="text-xs text-[var(--text-secondary)]">按 VPS 勾选需要展示的任务，拖拽任务可直接调整卡片顺序，也可使用箭头微调。修改后点击页面顶部保存设置。</p>
+            <p className="text-xs text-[var(--text-secondary)]">{draftBindings === undefined
+              ? "有采样的原生线路自动显示，新接入的 VPS 也会自动加入。关闭此选项可按节点自定义。"
+              : "按 VPS 勾选需要展示的任务，拖拽或使用箭头调整卡片顺序。修改后点击页面顶部保存设置。"}</p>
             <div className="surface-inset flex items-center justify-between gap-3 px-3 py-2 text-[12px] text-[var(--text-secondary)]">
               <span>首页绑定</span>
               <strong className="text-[var(--text-primary)]">
@@ -1182,12 +1192,12 @@ export function ThemeManage() {
             <div className="studio-empty-state">
               <span>当前还没有可用于首页展示的 Ping 任务。</span>
               <a href={adminUrl()} className="studio-text-link">
-                前往后台 Ping 管理创建任务
+                前往 CF-Server-Monitor 后台检查延迟监控
               </a>
             </div>
           )}
 
-          {!tasksLoading && !clientsLoading && <NetworkBindingEditor clients={sortedClients} tasks={sortedTasks} bindings={prunedDraftBindings} order={draftPingTaskOrder} onChange={(bindings, order) => { setDraftBindings(bindings); setDraftPingTaskOrder(order); }} />}
+          {draftBindings !== undefined && !tasksLoading && !clientsLoading && <NetworkBindingEditor clients={sortedClients} tasks={sortedTasks} bindings={prunedDraftBindings} order={draftPingTaskOrder} onChange={(bindings, order) => { setDraftBindings(bindings); setDraftPingTaskOrder(order); }} />}
         </div>
       </StudioPanel>
       <StudioPanel title="主页三网线路" description="管理员预览、首页显示与访客发布；每次保存立即生效。"><div id="network-routes"><NetworkSettingsPanel panel="routes" /></div></StudioPanel>

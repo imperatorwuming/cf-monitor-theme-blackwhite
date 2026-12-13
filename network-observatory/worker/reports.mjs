@@ -4,6 +4,7 @@ import shape from "../plugin/src/report-shape.js";
 import routes from "../plugin/src/route-evidence.js";
 import routeHome from "../plugin/src/home-routes.js";
 import speedHome from "../plugin/src/home-speeds.js";
+import diagnostics from "../plugin/src/home-diagnostics.js";
 import { DAY, DETAIL_RETENTION, MAX_TARGETS, MINUTE, identifier, json, parse, requireInput, utcDay } from "./common.mjs";
 
 const long = new Set(["tcpquality-full", "nodequality-full"]);
@@ -167,9 +168,9 @@ export async function finishJob(db, row, data, now, policy, options = {}) {
     const projected = routeHome.project({ id: row.id, roundId: row.round_id, source: spec.source, operation: row.operation,
       direction: spec.direction, options: spec.options, completedAt: iso(now), data: normalized });
     if (projected) await saveProjection(db, spec.nodeUuid, "routes", projected.family, projected.carrier + ":" + projected.direction, now, projected);
-    if (["ip-quality", "media-unlock"].includes(data.kind)) {
+    if (diagnostics.DIAGNOSTICS.includes(data.kind)) {
       const family = spec.options.family || "4";
-      await saveProjection(db, spec.nodeUuid, data.kind, family, "", now, { ...summary, reportId: row.round_id, at: iso(now) });
+      await saveProjection(db, spec.nodeUuid, data.kind, family, "", now, diagnostics.diagnosticSnapshot(data.kind, summary, iso(now)));
     }
     if (data.kind === "speed" && spec.reportModule === "china-speed") {
       const round = await report(db, spec.nodeUuid, row.round_id, now, false);

@@ -1,10 +1,11 @@
 import {
   adminClient, dashboardPingRows, HOUR, loadPoint, nodeInfo, number, object,
-  pingPoints, pingTasks, timeMs, type Row,
+  pingPoints, pingTasks, PROBES, timeMs, type Row,
 } from "@/services/cfMetrics";
 import { apiOrigins, ApiRequestError, cfRequest, getCfConfig, observatoryFetch, type CfConfig } from "@/services/cfTransport";
 import type { PingOverviewResult } from "@/types/monitor";
 import type { LoadRecord, NodeInfo, PingRecord, PingRecordsResponse, PingTask, PublicConfig } from "@/types/komari";
+import type { HomepagePingTaskBindings } from "@/utils/pingTasks";
 
 export { ApiRequestError };
 
@@ -30,6 +31,18 @@ export function resolveNode(uuid: string) {
   const origin = apiOrigins()[source];
   if (!origin || !id) throw new Error("未知服务器");
   return { origin, source, id };
+}
+
+export function getNativePingBindings(uuids: string[]): HomepagePingTaskBindings {
+  const bindings: HomepagePingTaskBindings = {};
+  for (const uuid of uuids) {
+    const { source } = resolveNode(uuid);
+    for (let index = 0; index < PROBES.length; index++) {
+      const taskId = String(source * PROBES.length + index + 1);
+      (bindings[taskId] ??= []).push(uuid);
+    }
+  }
+  return bindings;
 }
 
 function rowsOf(value: unknown) {

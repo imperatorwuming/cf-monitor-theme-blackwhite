@@ -8,6 +8,7 @@ import {
 } from "@/services/reportObservatory";
 import { nativeCatalog } from "@/services/nativeObservatory";
 import { NetworkReportWorkspace } from "./NetworkReportWorkspace";
+import { QuickNetworkPlans } from "./QuickNetworkPlans";
 import { formatNetworkTime } from "./shared";
 import { reportLabels } from "./reportMetrics";
 import { useState } from "react";
@@ -103,7 +104,7 @@ export function NetworkWorkspace({
         <div className="network-associated-heading"><div><h3>关联检测方案 <span>{suites.length}</span></h3><p>适用于此 VPS 的检测计划</p></div><a href={"#" + configure}>配置检测方案</a></div>
         {catalog.isPending && <p role="status">正在读取关联方案…</p>}
         {catalog.error && <p role="alert">{catalog.error.message}</p>}
-        {catalog.data && !suites.length && <p>尚未关联方案。在统一配置中心选择预设和执行时间。</p>}
+        {catalog.data && <QuickNetworkPlans catalog={catalog.data} points={points.data} uuid={uuid} />}
         {!!suites.length && <div className="network-instance-plan-grid">{suites.map((s) => (
           <article key={s.id} className="network-instance-plan">
             <div className="network-instance-plan-main"><div className="network-instance-plan-title"><strong title={s.name}>{s.name}</strong><span data-enabled={s.enabled}>{s.enabled ? "已启用" : "已暂停"}</span></div>
